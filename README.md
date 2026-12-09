@@ -35,6 +35,7 @@ In India, millions of families buy medicine strips every day from local medical 
 
 ## What Vaidrik Helps You Do
 
+- **Ask with Voice (EN / हिंदी):** Tap **Ask Vaidrik** or **Speak** to ask in your own voice or Hinglish (for example: *"Check Dolo-650 batch DLP2604A 15 tablets Rs 33.76"* or *"Is paracetamol safe for my liver?"*). Vaidrik fills the details, runs safety checks, and reads the answer aloud.
 - **Check If Your Batch Is Safe:** Take a photo, pick a photo, or type the medicine name and **Batch No.** stamped on the silver edge. Vaidrik checks common lookalike letters (`0` vs `O`, `1` vs `I`) and warns you only if your exact batch failed a government lab test.
 - **Know How It Affects Your Body:** See clear stomach, liver, kidney, blood-pressure, pregnancy, and food-timing advice in **English** or **हिंदी**.
 - **Check the Fair Govt Max Price:** Enter the pack price you paid and tablet count to see if the shop charged more than the government legal limit, with **Consumer Helpline 1915** guidance.
@@ -57,13 +58,23 @@ You can also open **Unsafe List** to search any medicine name (like `Telma` or `
 
 ---
 
-## How Vaidrik Works
+## How Vaidrik Works (PromptWars X Architecture)
+
+- **Chosen Challenge Vertical:** **From Chaos to Action: The Gemini Life Bridge** — turning messy, hard-to-read Indian blister strip photos, crumpled pharmacy bills, and natural bilingual (`English` / `Hindi` / `Hinglish`) voice queries into immediate, verified, life-saving health and refund actions.
+- **Two-Stage Approach & Logic (AI Extraction + Deterministic Verification):**
+  1. **Messy Input Understanding (Gemini Multimodal):** Gemini reads blister strip images (`POST /api/extract`), recorded voice clips (`POST /api/voice-audio`), and natural language transcripts (`POST /api/voice-assist`) into strict structured JSON schemas (`medicine_name`, `batch_number`, `expiry_date`, `mrp_printed`, `units`, `intent`, `category_hint`).
+  2. **Zero-Hallucination Safety & Price Checks (Deterministic Python Engine):** AI never invents a safety or pricing verdict. All batch matching, foil homoglyph ambiguity checks (`0/O`, `1/I`, `5/S`, `8/B`), expiry validation, and **NPPA DPCO ceiling math + 12% GST** run deterministically against local government CDSCO / NPPA SQLite tables before any alert, spoken reply, or refund PDF is shown.
+- **Assumptions Made:**
+  - When a blister foil prints `"INCL. OF ALL TAXES"` without an itemized GST percentage, NPPA ceiling comparison defaults to `12%` statutory retail GST unless the user enters another percentage.
+  - Government NSQ (Not of Standard Quality) batch recalls apply strictly to the exact printed **Batch No.**, not every strip of that medicine brand.
+  - Medical office alerts, organ safety cards, and NPPA ceilings are informational verification aids and explicitly advise consulting a doctor or registered pharmacist before stopping prescribed medicines.
+  - Built-in offline sample/parser fallbacks activate automatically when no `GEMINI_API_KEY` or browser microphone hardware is available, so every flow stays testable with zero login.
 
 ```mermaid
 flowchart LR
-    A["Photo or Strip Details"] --> B["Read Text & Fix Glare Letters (0/O, 1/I)"]
-    B --> C["Match Govt Batch Alerts + Check Expiry + Legal Price"]
-    C --> D["Plain Answer (EN / HI) + Home Box + Refund PDF"]
+    A["Photo, Voice Clip, or Strip Text"] --> B["Gemini Structured Parse + Glare Fix (0/O, 1/I)"]
+    B --> C["Deterministic CDSCO Batch + Expiry + NPPA Price Check"]
+    C --> D["Plain Answer (EN / HI) + Spoken Voice + Home Box + Refund PDF"]
 ```
 
 - **Simple Design:** Large readable numbers, English &amp; Hindi switch at the top, works even without an AI key using manual entry and built-in examples, and saves Home Box strips directly in your browser.
@@ -101,6 +112,8 @@ cd frontend; npm run lint; npm run build
 - `GET /api/health` — Server status and database record counts
 - `GET /api/demos` — Sample strip presets (`Dolo-650`, `Atorva 20`, `Glycomet-500 SR`)
 - `POST /api/extract` — Reads medicine strip / bill photos (`8 MB` limit)
+- `POST /api/voice-assist` — Parses spoken/typed EN/HI/Hinglish transcripts and runs batch or body safety routing
+- `POST /api/voice-audio` — Accepts recorded audio clips (`webm`/`m4a`/`ogg`/`mp3`/`wav`) for Gemini multimodal transcription and verification
 - `POST /api/verify` — Checks batch alerts, lookalike foil characters, expiry date, and legal max price
 - `GET /api/search?q=<term>` — Quick `YES` / `NO` unsafe-batch lookup by medicine name
 - `GET /api/bulletins` — Latest plain-language safety and price-cap notices
