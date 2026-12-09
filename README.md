@@ -9,6 +9,10 @@
 </p>
 
 <p align="center">
+  <a href="https://vaidrik.onrender.com"><strong>Open Live App on Render: https://vaidrik.onrender.com</strong></a>
+</p>
+
+<p align="center">
   <img src="docs/vaidrik-preview.png" alt="Vaidrik live verification interface" width="880" />
 </p>
 
@@ -41,7 +45,7 @@ In India, millions of families buy medicine strips every day from local medical 
 
 ## Quick 30-Second Examples You Can Try
 
-Click any of the three built-in sample medicines right on the page (works in both `EN` and `हिं`):
+Open the live website at **[https://vaidrik.onrender.com](https://vaidrik.onrender.com)** and click any of the three built-in sample medicines right on the page (works in both `EN` and `हिं`):
 
 | Sample Medicine | Batch No. | Price Shown | What Vaidrik Tells You |
 | :--- | :--- | :--- | :--- |
