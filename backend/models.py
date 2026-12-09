@@ -105,14 +105,14 @@ class CabinetCreateRequest(BaseModel):
 
 
 class PdfReportRequest(BaseModel):
-    medicine_name: str
-    salt_composition: str = ""
-    manufacturer: str = ""
-    batch_number: str
-    expiry_date: str = ""
-    mrp_printed: Optional[float] = None
-    units: int = 10
-    evidence_image_data_url: Optional[str] = None
+    medicine_name: str = Field(min_length=1, max_length=160)
+    salt_composition: str = Field(default="", max_length=240)
+    manufacturer: str = Field(default="", max_length=160)
+    batch_number: str = Field(min_length=1, max_length=80)
+    expiry_date: str = Field(default="", max_length=32)
+    mrp_printed: Optional[float] = Field(default=None, ge=0.0, le=500000.0)
+    units: int = Field(default=10, ge=1, le=500)
+    evidence_image_data_url: Optional[str] = Field(default=None, max_length=2_500_000)
 
 
 class VoiceAssistRequest(BaseModel):

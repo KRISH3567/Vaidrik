@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from models import FieldConfidence, StripExtractionResult
 
 SchemaT = TypeVar("SchemaT", bound=BaseModel)
+_HTTP_CLIENT = httpx.Client(timeout=22.0)
 
 
 class _GeminiStripSchema(BaseModel):
@@ -235,7 +236,7 @@ def _call_gemini_schema_rest(
         "contents": [{"parts": parts}],
         "generationConfig": {"response_mime_type": "application/json", "temperature": 0.1},
     }
-    resp = httpx.post(url, params={"key": api_key}, json=payload, timeout=22.0)
+    resp = _HTTP_CLIENT.post(url, params={"key": api_key}, json=payload)
     resp.raise_for_status()
     data = resp.json()
     text = data["candidates"][0]["content"]["parts"][0]["text"]

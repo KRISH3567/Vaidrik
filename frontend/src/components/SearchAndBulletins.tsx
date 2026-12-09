@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, Search, ShieldAlert, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UI_COPY, type Lang } from "@/lib/i18n";
+import { speakBilingual, stopSpeech } from "@/lib/speech";
 import { cn } from "@/lib/utils";
 import type { BulletinItem, SearchAlertRow, SearchResponse } from "@/types";
 
@@ -50,70 +51,37 @@ export function SearchAndBulletins({
   const t = UI_COPY[lang];
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [audioNoticeId, setAudioNoticeId] = useState<string | null>(null);
-  const timerRef = useRef<number | null>(null);
+  const speechCancelRef = useRef<(() => void) | null>(null);
 
   function clearTimer() {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
+    speechCancelRef.current?.();
+    speechCancelRef.current = null;
   }
 
   useEffect(() => {
     return () => {
       clearTimer();
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopSpeech();
     };
   }, []);
 
   function speakText(id: string, text: string) {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      setAudioNoticeId(id);
-      return;
-    }
     if (speakingId === id) {
       clearTimer();
-      window.speechSynthesis.cancel();
+      stopSpeech();
       setSpeakingId(null);
       return;
     }
 
     clearTimer();
     setAudioNoticeId(null);
-    window.speechSynthesis.cancel();
-
-    let started = false;
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = lang === "hi" ? "hi-IN" : "en-IN";
-    u.rate = 0.94;
-    u.onstart = () => {
-      started = true;
-      clearTimer();
-    };
-    u.onend = () => {
-      clearTimer();
-      setSpeakingId(null);
-      if (!started) {
-        setAudioNoticeId(id);
-      }
-    };
-    u.onerror = () => {
-      clearTimer();
-      setSpeakingId(null);
-      setAudioNoticeId(id);
-    };
     setSpeakingId(id);
-    window.speechSynthesis.speak(u);
-
-    timerRef.current = window.setTimeout(() => {
-      if (!started && !window.speechSynthesis.speaking) {
-        window.speechSynthesis.cancel();
-        setSpeakingId(null);
-        setAudioNoticeId(id);
-      }
-    }, 650);
+    speechCancelRef.current = speakBilingual(text, lang, {
+      rate: 0.94,
+      startTimeoutMs: 650,
+      onEnd: () => setSpeakingId(null),
+      onUnsupported: () => setAudioNoticeId(id),
+    });
   }
 
   return (

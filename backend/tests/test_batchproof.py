@@ -284,6 +284,80 @@ class BatchProofBackendTests(unittest.TestCase):
             self.assertEqual(b_resp.json()["intent"], "body_question")
             self.assertEqual(b_resp.json()["category_hint"], "fever-pain")
 
+    def test_upload_bounds_security_headers_and_device_isolation(self) -> None:
+        from unittest.mock import patch
+        import extractor
+
+        with TestClient(app_main.app) as client:
+            health = client.get("/api/health")
+            self.assertEqual(health.status_code, 200)
+            self.assertEqual(health.headers.get("x-content-type-options"), "nosniff")
+            self.assertEqual(health.headers.get("x-frame-options"), "SAMEORIGIN")
+            self.assertEqual(health.headers.get("x-permitted-cross-domain-policies"), "none")
+
+            bad_img = client.post("/api/extract", files={"file": ("notes.txt", b"not-an-image", "text/plain")})
+            self.assertEqual(bad_img.status_code, 400)
+
+            bad_audio = client.post("/api/voice-audio", files={"file": ("bad.png", b"not-audio", "image/png")})
+            self.assertEqual(bad_audio.status_code, 400)
+
+            oversized = client.post(
+                "/api/voice-audio",
+                files={"file": ("big.webm", b"\x00" * (app_main.MAX_UPLOAD_BYTES + 128), "audio/webm")},
+            )
+            self.assertEqual(oversized.status_code, 413)
+
+            fake_voice = extractor._GeminiVoiceSchema(
+                intent="verify_strip",
+                transcript="Atorva 20 batch ZYD9941K 15 tablets Rs 210",
+                medicine_name="Atorva 20",
+                salt_composition="Atorvastatin 20 mg",
+                batch_number="ZYD9941K",
+                mrp_printed=210.0,
+                units=15,
+            )
+            with (
+                patch.dict(os.environ, {"GEMINI_API_KEY": "test-key-not-real"}),
+                patch("extractor._call_gemini_schema_sdk", return_value=fake_voice),
+                patch("extractor._call_gemini_schema_rest", return_value=fake_voice),
+            ):
+                audio_ok = client.post(
+                    "/api/voice-audio?lang=en",
+                    files={"file": ("voice.webm", b"RIFF0000WAVEfmt ", "audio/webm")},
+                )
+            self.assertEqual(audio_ok.status_code, 200)
+            self.assertEqual(audio_ok.json()["source"], "gemini")
+            self.assertEqual(audio_ok.json()["action_label"], "Overcharge Detected")
+            self.assertAlmostEqual(audio_ok.json()["verdict"]["price_forensics"]["overcharge_amount"], 72.07, places=2)
+
+            added = client.post(
+                "/api/cabinet",
+                json={
+                    "device_id": "owner-device-111",
+                    "medicine_name": "Glycomet-500 SR",
+                    "batch_number": "USV8120M",
+                    "units": 15,
+                },
+            )
+            self.assertEqual(added.status_code, 200)
+            item_id = added.json()["id"]
+
+            wrong_owner = client.delete(f"/api/cabinet/{item_id}", params={"device_id": "other-device-999"})
+            self.assertEqual(wrong_owner.status_code, 404)
+
+            corrupt_pdf = client.post(
+                "/api/report/pdf",
+                json={
+                    "medicine_name": "Atorva 20",
+                    "batch_number": "ZYD9941K",
+                    "units": 15,
+                    "mrp_printed": 210.0,
+                    "evidence_image_data_url": "data:image/jpeg;base64,NOT_VALID_BASE64!!!",
+                },
+            )
+            self.assertEqual(corrupt_pdf.status_code, 200)
+            self.assertEqual(corrupt_pdf.content[:5], b"%PDF-")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

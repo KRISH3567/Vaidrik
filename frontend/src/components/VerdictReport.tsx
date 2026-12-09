@@ -20,6 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { getBodyEffectProfile, type AdviceTone } from "@/lib/bodyEffects";
 import { UI_COPY, type Lang } from "@/lib/i18n";
+import { isSpeechSupported, speakBilingual, stopSpeech } from "@/lib/speech";
 import { cn } from "@/lib/utils";
 import type { VerifyRequest, VerifyResponse } from "@/types";
 
@@ -59,14 +60,12 @@ export function VerdictReport({
   const [speaking, setSpeaking] = useState(false);
   const [audioNotice, setAudioNotice] = useState<string | null>(null);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
-  const speechTimerRef = useRef<number | null>(null);
+  const speechCancelRef = useRef<(() => void) | null>(null);
   const reduceMotion = useReducedMotion();
 
   function clearSpeechTimer() {
-    if (speechTimerRef.current !== null) {
-      window.clearTimeout(speechTimerRef.current);
-      speechTimerRef.current = null;
-    }
+    speechCancelRef.current?.();
+    speechCancelRef.current = null;
   }
 
   useEffect(() => {
@@ -74,18 +73,14 @@ export function VerdictReport({
     setAudioNotice(null);
     setShareNotice(null);
     clearSpeechTimer();
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      setSpeaking(false);
-    }
+    stopSpeech();
+    setSpeaking(false);
   }, [verdict]);
 
   useEffect(() => {
     return () => {
       clearSpeechTimer();
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopSpeech();
     };
   }, []);
 
@@ -99,7 +94,7 @@ export function VerdictReport({
   const bodyEffect = getBodyEffectProfile(form.medicine_name, form.salt_composition, verdict.status);
 
   function toggleListen() {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    if (!isSpeechSupported()) {
       setAudioNotice(
         lang === "hi" ? "इस फ़ोन पर आवाज़ उपलब्ध नहीं है।" : "Voice reading does not work on this browser."
       );
@@ -107,57 +102,28 @@ export function VerdictReport({
     }
     if (speaking) {
       clearSpeechTimer();
-      window.speechSynthesis.cancel();
+      stopSpeech();
       setSpeaking(false);
       return;
     }
 
     setAudioNotice(null);
     clearSpeechTimer();
-    window.speechSynthesis.cancel();
-
-    let started = false;
     const spokenText =
       lang === "hi"
         ? `${form.medicine_name}. ${isBatchUnsafe ? "सावधान, यह बैच सुरक्षित नहीं है। यह गोली न खाएँ।" : isOverchargeOnly ? "बैच सुरक्षित है, लेकिन दुकानदार ने ज़्यादा पैसे लिए हैं।" : "इस बैच पर कोई सरकारी चेतावनी नहीं मिली।"} ${bodyEffect.helpsWithHi} ${bodyEffect.careWarningHi}`
         : `${verdict?.headline}. ${verdict?.plain_english_reason} ${bodyEffect.helpsWithEn} ${bodyEffect.careWarningEn}`;
 
-    const utterance = new SpeechSynthesisUtterance(spokenText);
-    utterance.lang = lang === "hi" ? "hi-IN" : "en-IN";
-    utterance.rate = 0.94;
-    utterance.onstart = () => {
-      started = true;
-      clearSpeechTimer();
-    };
-    utterance.onend = () => {
-      clearSpeechTimer();
-      setSpeaking(false);
-      if (!started) {
-        setAudioNotice(
-          lang === "hi" ? "इस ब्राउज़र में आवाज़ बंद है।" : "Voice reading does not work on this browser."
-        );
-      }
-    };
-    utterance.onerror = () => {
-      clearSpeechTimer();
-      setSpeaking(false);
-      setAudioNotice(
-        lang === "hi" ? "इस ब्राउज़र में आवाज़ बंद है।" : "Voice reading does not work on this browser."
-      );
-    };
-
     setSpeaking(true);
-    window.speechSynthesis.speak(utterance);
-
-    speechTimerRef.current = window.setTimeout(() => {
-      if (!started && !window.speechSynthesis.speaking) {
-        window.speechSynthesis.cancel();
-        setSpeaking(false);
+    speechCancelRef.current = speakBilingual(spokenText, lang, {
+      rate: 0.94,
+      startTimeoutMs: 650,
+      onEnd: () => setSpeaking(false),
+      onUnsupported: () =>
         setAudioNotice(
           lang === "hi" ? "इस ब्राउज़र में आवाज़ बंद है।" : "Voice reading does not work on this browser."
-        );
-      }
-    }, 650);
+        ),
+    });
   }
 
   function handleWhatsAppShare() {

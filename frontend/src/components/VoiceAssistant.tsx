@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUpRight, Loader2, Mic, MicOff, Send, Sparkles, Volume2, VolumeX, X } from "lucide-react";
 import { VaidrikMark } from "@/components/BatchProofMark";
 import { sendVoiceAudio, sendVoiceTranscript } from "@/lib/api";
+import { speakBilingual, stopSpeech } from "@/lib/speech";
 import { cn } from "@/lib/utils";
 import type { Lang } from "@/lib/i18n";
 import type { VoiceAssistResponse } from "@/types";
@@ -41,41 +42,44 @@ export function VoiceAssistant({ lang, open, onOpenChange, onVoiceResult }: Voic
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const launcherRef = useRef<HTMLButtonElement | null>(null);
+  const wasOpenRef = useRef(false);
 
   const stopSpeaking = useCallback(() => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
+    stopSpeech();
     setSpeaking(false);
   }, []);
 
   const speakText = useCallback(
     (text: string) => {
-      if (!text.trim() || typeof window === "undefined" || !("speechSynthesis" in window)) return;
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = lang === "hi" ? "hi-IN" : "en-IN";
-      utter.rate = 0.96;
-      const voices = window.speechSynthesis.getVoices();
-      const match =
-        voices.find((v) => v.lang.toLowerCase().startsWith(lang === "hi" ? "hi" : "en-in")) ||
-        voices.find((v) => v.lang.toLowerCase().startsWith(lang === "hi" ? "hi" : "en"));
-      if (match) utter.voice = match;
-      utter.onstart = () => setSpeaking(true);
-      utter.onend = () => setSpeaking(false);
-      utter.onerror = () => setSpeaking(false);
-      window.speechSynthesis.speak(utter);
+      speakBilingual(text, lang, {
+        rate: 0.96,
+        onStart: () => setSpeaking(true),
+        onEnd: () => setSpeaking(false),
+        onUnsupported: () => setSpeaking(false),
+      });
     },
     [lang]
   );
 
   useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onOpenChange(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    if (open) {
+      wasOpenRef.current = true;
+      const timer = window.setTimeout(() => inputRef.current?.focus(), 60);
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === "Escape") onOpenChange(false);
+      };
+      window.addEventListener("keydown", onKeyDown);
+      return () => {
+        window.clearTimeout(timer);
+        window.removeEventListener("keydown", onKeyDown);
+      };
+    }
+    if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      launcherRef.current?.focus();
+    }
+    return undefined;
   }, [open, onOpenChange]);
 
   useEffect(() => {
@@ -459,16 +463,17 @@ export function VoiceAssistant({ lang, open, onOpenChange, onVoiceResult }: Voic
               )}
 
               {/* Grounded reply card */}
-              <AnimatePresence mode="wait">
-                {lastResult && (
-                  <motion.div
-                    key={`${lastResult.intent}-${lastResult.transcript}-${lastResult.action_label}`}
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.2, ease: EASE_OUT }}
-                    className="rounded-md border border-[#D4DCF4] bg-[#F4F7FF] p-3"
-                  >
+              <div aria-live="polite" aria-atomic="true">
+                <AnimatePresence mode="wait">
+                  {lastResult && (
+                    <motion.div
+                      key={`${lastResult.intent}-${lastResult.transcript}-${lastResult.action_label}`}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.2, ease: EASE_OUT }}
+                      className="rounded-md border border-[#D4DCF4] bg-[#F4F7FF] p-3"
+                    >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1 rounded bg-[#060A3D] px-2 py-0.5 text-[11px] font-bold text-white">
                         <Sparkles className="h-3 w-3 text-[#FF6E00]" />
@@ -524,6 +529,7 @@ export function VoiceAssistant({ lang, open, onOpenChange, onVoiceResult }: Voic
                   </motion.div>
                 )}
               </AnimatePresence>
+              </div>
             </div>
           </motion.section>
         )}
@@ -531,6 +537,7 @@ export function VoiceAssistant({ lang, open, onOpenChange, onVoiceResult }: Voic
 
       {/* Floating Launcher Pill */}
       <motion.button
+        ref={launcherRef}
         type="button"
         onClick={() => onOpenChange(!open)}
         aria-expanded={open}

@@ -55,12 +55,42 @@ app.add_middleware(
 )
 
 
+async def _read_bounded_upload(
+    file: UploadFile,
+    prefix: str,
+    default_mime: str,
+    invalid_code: str,
+    invalid_msg: str,
+    too_large_msg: str,
+) -> tuple[bytes, str]:
+    """Read upload in bounded chunks so oversized files fail fast with HTTP 413 without exhausting RAM."""
+    mime = (file.content_type or default_mime).lower()
+    if not mime.startswith(prefix):
+        raise HTTPException(status_code=400, detail={"error": {"code": invalid_code, "message": invalid_msg}})
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(65536)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail={"error": {"code": "FILE_TOO_LARGE", "message": too_large_msg}})
+        chunks.append(chunk)
+    data = b"".join(chunks)
+    if not data:
+        raise HTTPException(status_code=400, detail={"error": {"code": "EMPTY_FILE", "message": "Uploaded file is empty."}})
+    return data, mime
+
+
 @app.middleware("http")
 async def security_headers_middleware(request: Request, call_next):
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("X-Permitted-Cross-Domain-Policies", "none")
+    response.headers.setdefault("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()")
     return response
 
 
@@ -99,14 +129,14 @@ def list_demos():
 
 @app.post("/api/extract", response_model=StripExtractionResult)
 async def extract_image(file: UploadFile = File(...)):
-    mime = (file.content_type or "image/jpeg").lower()
-    if not mime.startswith("image/"):
-        raise HTTPException(status_code=400, detail={"error": {"code": "INVALID_FILE", "message": "Upload a valid image file (JPG, PNG, or WebP)."}})
-    data = await file.read()
-    if not data:
-        raise HTTPException(status_code=400, detail={"error": {"code": "EMPTY_FILE", "message": "Uploaded image file is empty."}})
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail={"error": {"code": "FILE_TOO_LARGE", "message": "Image exceeds 8 MB limit."}})
+    data, mime = await _read_bounded_upload(
+        file,
+        "image/",
+        "image/jpeg",
+        "INVALID_FILE",
+        "Upload a valid image file (JPG, PNG, or WebP).",
+        "Image exceeds 8 MB limit.",
+    )
     return extract_strip_or_bill(data, mime_type=mime, filename=file.filename or "upload.jpg")
 
 
@@ -351,12 +381,14 @@ async def voice_audio_endpoint(
     file: UploadFile = File(...),
     lang: str = Query(default="en"),
 ):
-    mime = (file.content_type or "audio/webm").lower()
-    if not mime.startswith("audio/"):
-        raise HTTPException(status_code=400, detail={"error": {"code": "INVALID_AUDIO", "message": "Upload a valid voice audio clip."}})
-    data = await file.read()
-    if not data or len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=400, detail={"error": {"code": "INVALID_AUDIO_SIZE", "message": "Voice clip is empty or exceeds 8 MB."}})
+    data, mime = await _read_bounded_upload(
+        file,
+        "audio/",
+        "audio/webm",
+        "INVALID_AUDIO",
+        "Upload a valid voice audio clip.",
+        "Voice clip exceeds 8 MB limit.",
+    )
     norm_lang = "hi" if lang == "hi" else "en"
     parsed, source, model_used = interpret_voice_command(lang=norm_lang, audio_bytes=data, audio_mime=mime)
     return _finalize_voice_response(parsed, source, model_used, norm_lang)

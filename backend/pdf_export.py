@@ -12,6 +12,9 @@ from PIL import Image
 
 from models import VerifyResponse
 
+# Cap decoded image resolution so malformed uploads cannot trigger memory bombs during PDF export.
+Image.MAX_IMAGE_PIXELS = 25_000_000
+
 
 def _clean_text(text: str) -> str:
     return (
@@ -207,7 +210,8 @@ def build_grievance_pdf(
         if m:
             try:
                 raw_bytes = base64.b64decode(m.group(1), validate=True)
-                img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+                with Image.open(io.BytesIO(raw_bytes)) as opened:
+                    img = opened.convert("RGB")
                 img.thumbnail((640, 420))
                 buf = io.BytesIO()
                 img.save(buf, format="JPEG", quality=84)
@@ -216,7 +220,7 @@ def build_grievance_pdf(
                 img_rect = pymupdf.Rect(36, y, 256, y + 115)
                 page.insert_image(img_rect, stream=buf.getvalue(), keep_proportion=True)
                 y += 126
-            except Exception:
+            except (ValueError, OSError):
                 pass
 
     # Action Steps + Disclaimer
