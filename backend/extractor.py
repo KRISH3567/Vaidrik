@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import os
+import re
 from typing import Optional, Type, TypeVar
 
 import httpx
@@ -20,6 +22,17 @@ from models import StripExtractionResult
 
 SchemaT = TypeVar("SchemaT", bound=BaseModel)
 _HTTP_CLIENT = httpx.Client(timeout=22.0)
+_logger = logging.getLogger("vaidrik.extractor")
+
+
+def _clean_llm_str(value: str, max_len: int = 200) -> str:
+    """Strip control characters and bound lengths on unverified LLM output."""
+    return re.sub(r"[\x00-\x1f\x7f]+", " ", value or "").strip()[:max_len]
+
+
+def close_http_client() -> None:
+    """Close shared Gemini REST HTTP pool cleanly during FastAPI shutdown."""
+    _HTTP_CLIENT.close()
 
 EXTRACTION_PROMPT = (
     "You are reading a photo of an Indian medicine blister strip or pharmacy bill. "
@@ -139,7 +152,8 @@ def _run_gemini_structured(
             if parsed is not None:
                 return parsed, model_name, ""
         except Exception as exc:
-            last_error = str(exc)
+            last_error = type(exc).__name__
+            _logger.warning("Gemini structured call failed on %s: %s", model_name, last_error)
 
     return None, "", last_error
 
@@ -164,16 +178,16 @@ class GeminiExtractor:
             res = StripExtractionResult(
                 source="gemini",
                 model_used=model_name,
-                medicine_name=parsed.medicine_name,
-                salt_composition=parsed.salt_composition,
-                manufacturer=parsed.manufacturer,
-                batch_number=parsed.batch_number,
-                expiry_date=parsed.expiry_date,
-                mrp_printed=parsed.mrp_printed,
-                units=max(1, parsed.units),
-                gst_percent=gst_val,
-                pack_type=parsed.pack_type or "strip",
-                confidence_notes=parsed.confidence_notes,
+                medicine_name=_clean_llm_str(parsed.medicine_name, 160),
+                salt_composition=_clean_llm_str(parsed.salt_composition, 240),
+                manufacturer=_clean_llm_str(parsed.manufacturer, 160),
+                batch_number=_clean_llm_str(parsed.batch_number, 80).upper(),
+                expiry_date=_clean_llm_str(parsed.expiry_date, 32),
+                mrp_printed=parsed.mrp_printed if (parsed.mrp_printed is not None and parsed.mrp_printed >= 0) else None,
+                units=max(1, min(500, parsed.units)),
+                gst_percent=min(28.0, gst_val),
+                pack_type=_clean_llm_str(parsed.pack_type or "strip", 40) or "strip",
+                confidence_notes=[_clean_llm_str(n, 240) for n in parsed.confidence_notes[:4] if n.strip()],
             )
             res.fields = build_field_confidences(res)
             return res
@@ -207,8 +221,15 @@ class GeminiExtractor:
         if parsed is not None:
             if parsed.intent not in {"verify_strip", "search_medicine", "body_question", "general_help"}:
                 parsed.intent = "verify_strip" if (parsed.medicine_name and parsed.batch_number) else "general_help"
-            if not parsed.transcript and transcript:
-                parsed.transcript = transcript
+            parsed.medicine_name = _clean_llm_str(parsed.medicine_name, 160)
+            parsed.salt_composition = _clean_llm_str(parsed.salt_composition, 240)
+            parsed.batch_number = _clean_llm_str(parsed.batch_number, 80).upper()
+            parsed.expiry_date = _clean_llm_str(parsed.expiry_date, 32)
+            parsed.category_hint = _clean_llm_str(parsed.category_hint, 40)
+            parsed.transcript = _clean_llm_str(parsed.transcript or transcript, 600)
+            parsed.reply_en = _clean_llm_str(parsed.reply_en, 500)
+            parsed.reply_hi = _clean_llm_str(parsed.reply_hi, 500)
+            parsed.units = max(1, min(500, parsed.units))
             return parsed, "gemini", model_name
 
         return offline_voice_parse(transcript or "Help me check my medicine strip"), "offline_fallback", "offline-voice-parser"

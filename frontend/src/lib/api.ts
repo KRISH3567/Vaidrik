@@ -11,6 +11,26 @@ import type {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 const DEVICE_KEY = "batchproof_device_id";
+const DEFAULT_TIMEOUT_MS = 25000;
+
+async function fetchWithTimeout(
+  url: string,
+  init?: RequestInit,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new Error("Request timed out — please check your connection and try again.");
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
 
 export function getDeviceId(): string {
   try {
@@ -43,7 +63,7 @@ async function parseJsonOrThrow<T>(resp: Response): Promise<T> {
 }
 
 export async function fetchDemos(): Promise<DemoPreset[]> {
-  const resp = await fetch(`${API_BASE}/api/demos`);
+  const resp = await fetchWithTimeout(`${API_BASE}/api/demos`);
   const data = await parseJsonOrThrow<{ demos: DemoPreset[] }>(resp);
   return data.demos;
 }
@@ -51,12 +71,12 @@ export async function fetchDemos(): Promise<DemoPreset[]> {
 export async function extractStripImage(file: File): Promise<StripExtractionResult> {
   const form = new FormData();
   form.append("file", file);
-  const resp = await fetch(`${API_BASE}/api/extract`, { method: "POST", body: form });
+  const resp = await fetchWithTimeout(`${API_BASE}/api/extract`, { method: "POST", body: form }, 30000);
   return parseJsonOrThrow<StripExtractionResult>(resp);
 }
 
 export async function verifyMedicineBatch(payload: VerifyRequest): Promise<VerifyResponse> {
-  const resp = await fetch(`${API_BASE}/api/verify`, {
+  const resp = await fetchWithTimeout(`${API_BASE}/api/verify`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -65,11 +85,11 @@ export async function verifyMedicineBatch(payload: VerifyRequest): Promise<Verif
 }
 
 export async function sendVoiceTranscript(transcript: string, lang: "en" | "hi"): Promise<VoiceAssistResponse> {
-  const resp = await fetch(`${API_BASE}/api/voice-assist`, {
+  const resp = await fetchWithTimeout(`${API_BASE}/api/voice-assist`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ transcript, lang }),
-  });
+  }, 30000);
   return parseJsonOrThrow<VoiceAssistResponse>(resp);
 }
 
@@ -77,26 +97,26 @@ export async function sendVoiceAudio(audioBlob: Blob, lang: "en" | "hi"): Promis
   const form = new FormData();
   const ext = audioBlob.type.includes("mp4") ? "m4a" : audioBlob.type.includes("ogg") ? "ogg" : "webm";
   form.append("file", audioBlob, `voice.${ext}`);
-  const resp = await fetch(`${API_BASE}/api/voice-audio?lang=${encodeURIComponent(lang)}`, {
+  const resp = await fetchWithTimeout(`${API_BASE}/api/voice-audio?lang=${encodeURIComponent(lang)}`, {
     method: "POST",
     body: form,
-  });
+  }, 30000);
   return parseJsonOrThrow<VoiceAssistResponse>(resp);
 }
 
 export async function searchMedicines(query: string): Promise<SearchResponse> {
-  const resp = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(query)}`);
+  const resp = await fetchWithTimeout(`${API_BASE}/api/search?q=${encodeURIComponent(query)}`);
   return parseJsonOrThrow<SearchResponse>(resp);
 }
 
 export async function fetchBulletins(): Promise<BulletinItem[]> {
-  const resp = await fetch(`${API_BASE}/api/bulletins`);
+  const resp = await fetchWithTimeout(`${API_BASE}/api/bulletins`);
   const data = await parseJsonOrThrow<{ bulletins: BulletinItem[] }>(resp);
   return data.bulletins;
 }
 
 export async function fetchCabinet(deviceId: string): Promise<CabinetItem[]> {
-  const resp = await fetch(`${API_BASE}/api/cabinet?device_id=${encodeURIComponent(deviceId)}`);
+  const resp = await fetchWithTimeout(`${API_BASE}/api/cabinet?device_id=${encodeURIComponent(deviceId)}`);
   const data = await parseJsonOrThrow<{ items: CabinetItem[] }>(resp);
   return data.items;
 }
@@ -111,7 +131,7 @@ export async function saveToCabinet(payload: {
   mrp_printed: number | null;
   units: number;
 }): Promise<{ id: number; status: string; headline: string }> {
-  const resp = await fetch(`${API_BASE}/api/cabinet`, {
+  const resp = await fetchWithTimeout(`${API_BASE}/api/cabinet`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -120,7 +140,7 @@ export async function saveToCabinet(payload: {
 }
 
 export async function deleteCabinetItem(itemId: number, deviceId: string): Promise<void> {
-  const resp = await fetch(`${API_BASE}/api/cabinet/${itemId}?device_id=${encodeURIComponent(deviceId)}`, {
+  const resp = await fetchWithTimeout(`${API_BASE}/api/cabinet/${itemId}?device_id=${encodeURIComponent(deviceId)}`, {
     method: "DELETE",
   });
   await parseJsonOrThrow(resp);
@@ -132,7 +152,7 @@ export async function simulateCabinetRecall(deviceId: string): Promise<{
   flagged_cabinet_items: number;
   items: CabinetItem[];
 }> {
-  const resp = await fetch(`${API_BASE}/api/cabinet/simulate-recall?device_id=${encodeURIComponent(deviceId)}`, {
+  const resp = await fetchWithTimeout(`${API_BASE}/api/cabinet/simulate-recall?device_id=${encodeURIComponent(deviceId)}`, {
     method: "POST",
   });
   return parseJsonOrThrow(resp);
@@ -148,11 +168,11 @@ export async function downloadReportPdf(payload: {
   units: number;
   evidence_image_data_url?: string | null;
 }): Promise<void> {
-  const resp = await fetch(`${API_BASE}/api/report/pdf`, {
+  const resp = await fetchWithTimeout(`${API_BASE}/api/report/pdf`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-  });
+  }, 30000);
   if (!resp.ok) {
     throw new Error(`Could not generate PDF (${resp.status})`);
   }
@@ -164,5 +184,5 @@ export async function downloadReportPdf(payload: {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

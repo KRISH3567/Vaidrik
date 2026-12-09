@@ -5,6 +5,7 @@ import os
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
+from fastapi.concurrency import run_in_threadpool
 
 from db import get_conn
 from extractor import build_field_confidences, default_extractor
@@ -156,7 +157,7 @@ async def extract_image(
         too_large_msg="Image exceeds 8 MB limit.",
         signature_kind="image",
     )
-    return extractor.extract_strip(data, mime_type=mime, filename=file.filename or "upload.jpg")
+    return await run_in_threadpool(extractor.extract_strip, data, mime, file.filename or "upload.jpg")
 
 
 @router.post("/verify")
@@ -231,5 +232,7 @@ async def voice_audio_endpoint(
         signature_kind="audio",
     )
     norm_lang = "hi" if lang == "hi" else "en"
-    parsed, source, model_used = extractor.interpret_voice(lang=norm_lang, audio_bytes=data, audio_mime=mime)
+    parsed, source, model_used = await run_in_threadpool(
+        extractor.interpret_voice, "", norm_lang, data, mime
+    )
     return _finalize_voice_response(parsed, source, model_used, norm_lang)

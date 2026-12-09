@@ -79,7 +79,13 @@ def _medicine_matches(query_name: str, query_salt: str, row_name: str, row_salt:
 # compute_nppa_forensics is imported from nppa_forensics cleanly above.
 
 
-def verify_medicine(req: VerifyRequest, db_path: Path | None = None, today: Optional[date] = None) -> VerifyResponse:
+def verify_medicine(
+    req: VerifyRequest,
+    db_path: Path | None = None,
+    today: Optional[date] = None,
+    prefetched_alerts: list | None = None,
+    prefetched_ceilings: list | None = None,
+) -> VerifyResponse:
     ref_today = today or date.today()
     raw_batch = re.sub(r"[\s\-/]+", "", req.batch_number.strip().upper())
     norm_batch = normalize_homoglyph(req.batch_number)
@@ -95,8 +101,11 @@ def verify_medicine(req: VerifyRequest, db_path: Path | None = None, today: Opti
         expiry_status = "valid"
         expiry_message = f"Expiry date {expiry_dt.strftime('%b %Y')} is not expired."
 
-    with get_conn(db_path) as conn:
-        all_alerts = conn.execute("SELECT * FROM nsq_alerts").fetchall()
+    if prefetched_alerts is not None:
+        all_alerts = prefetched_alerts
+    else:
+        with get_conn(db_path) as conn:
+            all_alerts = conn.execute("SELECT * FROM nsq_alerts").fetchall()
 
     exact_match = None
     homoglyph_match = None
@@ -131,6 +140,7 @@ def verify_medicine(req: VerifyRequest, db_path: Path | None = None, today: Opti
         req.units,
         req.gst_percent,
         db_path=db_path,
+        prefetched_ceilings=prefetched_ceilings,
     )
 
     lab_proof = None

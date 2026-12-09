@@ -15,11 +15,15 @@ def compute_nppa_forensics(
     units: int,
     gst_override: Optional[float],
     db_path: Path | None = None,
+    prefetched_ceilings: list[dict] | None = None,
 ) -> PriceForensics:
     """Compare billed MRP against statutory DPCO formulation ceilings plus GST."""
     combined = f"{medicine_name} {salt_composition}".lower()
-    with get_conn(db_path) as conn:
-        ceilings = conn.execute("SELECT * FROM nppa_ceilings").fetchall()
+    if prefetched_ceilings is not None:
+        ceilings = prefetched_ceilings
+    else:
+        with get_conn(db_path) as conn:
+            ceilings = conn.execute("SELECT * FROM nppa_ceilings").fetchall()
 
     matched = None
     for row in ceilings:

@@ -16,9 +16,11 @@ DEVICE_ID_REGEX = r"^[a-zA-Z0-9_-]{6,80}$"
 def get_cabinet(device_id: str = Query(pattern=DEVICE_ID_REGEX)):
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT * FROM cabinet_items WHERE device_id = ? ORDER BY id DESC",
+            "SELECT * FROM cabinet_items WHERE device_id = ? ORDER BY id DESC LIMIT 100",
             (device_id,),
         ).fetchall()
+        alerts = conn.execute("SELECT * FROM nsq_alerts").fetchall() if rows else []
+        ceilings = conn.execute("SELECT * FROM nppa_ceilings").fetchall() if rows else []
 
     items = []
     for row in rows:
@@ -31,7 +33,9 @@ def get_cabinet(device_id: str = Query(pattern=DEVICE_ID_REGEX)):
                 expiry_date=row["expiry_date"],
                 mrp_printed=row["mrp_printed"],
                 units=row["units"],
-            )
+            ),
+            prefetched_alerts=alerts,
+            prefetched_ceilings=ceilings,
         )
         items.append(
             {
@@ -67,8 +71,16 @@ def add_cabinet_item(payload: CabinetCreateRequest):
         )
     )
     alert_id = verdict.matched_alert.alert_id if verdict.matched_alert else None
+    norm_batch = normalize_homoglyph(payload.batch_number)
     now = utc_now_iso()
     with get_conn() as conn:
+        existing = conn.execute(
+            "SELECT id FROM cabinet_items WHERE device_id = ? AND batch_normalized = ? AND LOWER(medicine_name) = LOWER(?) LIMIT 1",
+            (payload.device_id, norm_batch, payload.medicine_name.strip()),
+        ).fetchone()
+        if existing:
+            return {"id": existing["id"], "status": verdict.status, "headline": verdict.headline}
+
         cur = conn.execute(
             """
             INSERT INTO cabinet_items (
@@ -78,11 +90,11 @@ def add_cabinet_item(payload: CabinetCreateRequest):
             """,
             (
                 payload.device_id,
-                payload.medicine_name,
+                payload.medicine_name.strip(),
                 payload.salt_composition,
                 payload.manufacturer,
                 payload.batch_number.strip().upper(),
-                normalize_homoglyph(payload.batch_number),
+                norm_batch,
                 payload.expiry_date,
                 payload.mrp_printed,
                 payload.units,

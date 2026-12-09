@@ -379,12 +379,48 @@ class BatchProofBackendTests(unittest.TestCase):
         from security import SlidingWindowRateLimiter
 
         limiter = SlidingWindowRateLimiter(max_requests=2, window_seconds=60)
-        fake_req = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"))
+        fake_req = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"), headers={"x-forwarded-for": "203.0.113.5, 10.0.0.1"})
         limiter.check(fake_req)  # type: ignore[arg-type]
         limiter.check(fake_req)  # type: ignore[arg-type]
         with self.assertRaises(HTTPException) as ctx:
             limiter.check(fake_req)  # type: ignore[arg-type]
         self.assertEqual(ctx.exception.status_code, 429)
+
+    def test_idempotent_cabinet_save_nan_rejection_and_llm_sanitization(self) -> None:
+        from unittest.mock import patch
+        from pydantic import ValidationError
+        import extractor
+
+        with self.assertRaises(ValidationError):
+            VerifyRequest(medicine_name="Dolo-650", batch_number="DLP2604A", mrp_printed=float("nan"), units=15)
+
+        fake_dirty = extractor._GeminiStripSchema(
+            medicine_name="Dolo-650\x00\x07",
+            batch_number="dlp2604a\n",
+            units=15,
+            gst_percent=12.0,
+        )
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
+            patch("extractor._call_gemini_schema_sdk", return_value=fake_dirty),
+            patch("extractor._call_gemini_schema_rest", return_value=fake_dirty),
+        ):
+            ext = extractor.extract_strip_or_bill(b"\xff\xd8\xff\xe0jpg", mime_type="image/jpeg")
+        self.assertEqual(ext.medicine_name, "Dolo-650")
+        self.assertEqual(ext.batch_number, "DLP2604A")
+
+        with TestClient(app_main.app) as client:
+            payload = {
+                "device_id": "idemp-device-001",
+                "medicine_name": "Glycomet-500 SR",
+                "batch_number": "USV8120M",
+                "units": 15,
+            }
+            first = client.post("/api/cabinet", json=payload)
+            second = client.post("/api/cabinet", json=payload)
+            self.assertEqual(first.status_code, 200)
+            self.assertEqual(second.status_code, 200)
+            self.assertEqual(first.json()["id"], second.json()["id"])
 
 
 if __name__ == "__main__":

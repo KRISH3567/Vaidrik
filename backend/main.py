@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from db import init_db
+from extractor import close_http_client
 from routes_cabinet import router as cabinet_router
 from routes_verification import router as verification_router
 from security import MAX_UPLOAD_BYTES, apply_security_headers
@@ -20,6 +21,7 @@ from security import MAX_UPLOAD_BYTES, apply_security_headers
 async def lifespan(_app: FastAPI):
     init_db()
     yield
+    close_http_client()
 
 
 app = FastAPI(title="Vaidrik API", version="1.0.0", lifespan=lifespan)

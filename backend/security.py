@@ -80,15 +80,31 @@ async def read_bounded_upload(
 class SlidingWindowRateLimiter:
     """Lightweight per-client rate limiter protecting sensitive AI, upload, and PDF routes."""
 
-    def __init__(self, max_requests: int = 60, window_seconds: int = 60) -> None:
+    def __init__(self, max_requests: int = 60, window_seconds: int = 60, max_clients: int = 2048) -> None:
         self.max_requests = max_requests
         self.window_seconds = window_seconds
+        self.max_clients = max_clients
         self._hits: dict[str, Deque[float]] = defaultdict(deque)
 
+    def _client_key(self, request: Request) -> str:
+        forwarded = getattr(request, "headers", None)
+        if forwarded:
+            xff = forwarded.get("x-forwarded-for", "").strip()
+            if xff:
+                return xff.split(",")[0].strip()
+        return request.client.host if request.client else "unknown"
+
+    def _prune_stale(self, cutoff: float) -> None:
+        stale_keys = [key for key, dq in self._hits.items() if not dq or dq[-1] < cutoff]
+        for key in stale_keys:
+            self._hits.pop(key, None)
+
     def check(self, request: Request) -> None:
-        client_key = request.client.host if request.client else "unknown"
         now = time.monotonic()
         cutoff = now - self.window_seconds
+        if len(self._hits) > self.max_clients:
+            self._prune_stale(cutoff)
+        client_key = self._client_key(request)
         bucket = self._hits[client_key]
         while bucket and bucket[0] < cutoff:
             bucket.popleft()

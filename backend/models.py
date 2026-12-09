@@ -24,9 +24,9 @@ class StripExtractionResult(BaseModel):
     manufacturer: str = ""
     batch_number: str = ""
     expiry_date: str = ""
-    mrp_printed: Optional[float] = Field(default=None, ge=0.0)
+    mrp_printed: Optional[float] = Field(default=None, ge=0.0, allow_inf_nan=False)
     units: int = Field(default=10, ge=1, le=500)
-    gst_percent: float = Field(default=12.0, ge=0.0, le=28.0)
+    gst_percent: float = Field(default=12.0, ge=0.0, le=28.0, allow_inf_nan=False)
     pack_type: str = "strip"
     confidence_notes: list[str] = Field(default_factory=list)
     fields: list[FieldConfidence] = Field(default_factory=list)
@@ -38,9 +38,9 @@ class VerifyRequest(BaseModel):
     manufacturer: str = Field(default="", max_length=160)
     batch_number: str = Field(min_length=1, max_length=80)
     expiry_date: str = Field(default="", max_length=32)
-    mrp_printed: Optional[float] = Field(default=None, ge=0.0, le=500000.0)
+    mrp_printed: Optional[float] = Field(default=None, ge=0.0, le=500000.0, allow_inf_nan=False)
     units: int = Field(default=10, ge=1, le=500)
-    gst_percent: Optional[float] = Field(default=None, ge=0.0, le=28.0)
+    gst_percent: Optional[float] = Field(default=None, ge=0.0, le=28.0, allow_inf_nan=False)
 
     @field_validator("medicine_name", "batch_number")
     @classmethod
@@ -100,7 +100,7 @@ class CabinetCreateRequest(BaseModel):
     manufacturer: str = Field(default="", max_length=160)
     batch_number: str = Field(min_length=1, max_length=80)
     expiry_date: str = Field(default="", max_length=32)
-    mrp_printed: Optional[float] = Field(default=None, ge=0.0, le=500000.0)
+    mrp_printed: Optional[float] = Field(default=None, ge=0.0, le=500000.0, allow_inf_nan=False)
     units: int = Field(default=10, ge=1, le=500)
 
 
@@ -110,7 +110,7 @@ class PdfReportRequest(BaseModel):
     manufacturer: str = Field(default="", max_length=160)
     batch_number: str = Field(min_length=1, max_length=80)
     expiry_date: str = Field(default="", max_length=32)
-    mrp_printed: Optional[float] = Field(default=None, ge=0.0, le=500000.0)
+    mrp_printed: Optional[float] = Field(default=None, ge=0.0, le=500000.0, allow_inf_nan=False)
     units: int = Field(default=10, ge=1, le=500)
     evidence_image_data_url: Optional[str] = Field(default=None, max_length=2_500_000)
 
