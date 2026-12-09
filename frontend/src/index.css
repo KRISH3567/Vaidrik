@@ -1,0 +1,140 @@
+@import "tailwindcss";
+@import "@fontsource-variable/newsreader/wght.css";
+@import "@fontsource-variable/newsreader/wght-italic.css";
+@import "@fontsource-variable/plus-jakarta-sans";
+
+:root {
+  /* BD India (bd.com/en-in) Medical Design Tokens — Navy, Periwinkle, Blue & Orange on Crisp White */
+  --bd-navy: #060A3D;
+  --bd-deep-navy: #02052B;
+  --bd-blue: #044ED7;
+  --bd-blue-hover: #043BAB;
+  --bd-blue-tint: #EDF3FD;
+  --bd-blue-border: #B7CEF7;
+  --bd-orange: #FF6E00;
+  --bd-periwinkle: #9199D8;
+
+  --brand-blue: #044ED7;
+  --brand-blue-dark: #060A3D;
+  --brand-blue-tint: #EDF3FD;
+  --brand-blue-border: #B7CEF7;
+
+  --bg-canvas: #FFFFFF;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F8F7F7;
+  --bg-inset: #ECEEF2;
+  --bg-inset-hover: #DFE3EA;
+  --bg-popover: #FFFFFF;
+
+  --ink-primary: #060A3D;
+  --ink-secondary: #2A3B4C;
+  --ink-muted: #495B67;
+
+  --accent-primary: #044ED7;
+  --accent-primary-hover: #043BAB;
+  --on-accent-primary: #FFFFFF;
+
+  --trust-blue: #044ED7;
+  --trust-blue-hover: #043BAB;
+  --trust-blue-bg: #EDF3FD;
+  --trust-blue-border: #B7CEF7;
+
+  --status-safe: #007F3B;
+  --status-safe-bg: #EEF8F2;
+  --status-safe-border: #A8DBBE;
+
+  --status-caution: #9A5409;
+  --status-caution-bg: #FDF5E9;
+  --status-caution-border: #ECCB96;
+
+  --status-flagged: #D5281B;
+  --status-flagged-hover: #AD1F14;
+  --status-flagged-bg: #FDF0EF;
+  --status-flagged-border: #F3BEB9;
+
+  --border-hairline: #D8D8D7;
+  --border-strong: #AEB7BD;
+  --shadow-card: 0 2px 10px rgba(6, 10, 61, 0.05);
+  --shadow-popover: 0 12px 28px -8px rgba(6, 10, 61, 0.16), 0 0 0 1px rgba(6, 10, 61, 0.08);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+  --font-display: "Newsreader Variable", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Noto Sans Devanagari", "Nirmala UI", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Noto Sans Devanagari", "Nirmala UI", "Segoe UI", system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    line-height: 1.5;
+  }
+
+  ::selection {
+    background-color: var(--bd-orange);
+    color: #FFFFFF;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+}
+
+.font-mono-code {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.photo-clean {
+  filter: contrast(1.02) saturate(1.02);
+}
+
+.pressable {
+  transition: transform 150ms var(--ease-out), background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+}
+
+.pressable:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-subtle);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #AEB7BD;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #657278;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

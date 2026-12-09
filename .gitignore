@@ -1,0 +1,27 @@
+# Environments & secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.sqlite
+*.db
+backend/data/*.db
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+node_modules/
+dist/
+
+# QA, build caches & local logs
+qa_screenshots/
+.playwright-mcp/
+.hallmark/
+*.tsbuildinfo
+*.log
+.DS_Store
+Thumbs.db

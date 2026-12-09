@@ -1,0 +1,24 @@
+{
+  "name": "Vaidrik — Indian Medicine Safety & Price Verification",
+  "short_name": "Vaidrik",
+  "description": "Verify Indian medicine strip batch numbers against CDSCO NSQ alerts and check pharmacy bills against NPPA statutory ceiling prices.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#060A3D",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
