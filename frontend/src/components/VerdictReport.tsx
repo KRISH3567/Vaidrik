@@ -285,7 +285,14 @@ export function VerdictReport({
                 ) : (
                   <Volume2 className="h-4 w-4" aria-hidden="true" />
                 )}
-                {speaking ? t.stopAudio : t.listen}
+                <span>{speaking ? t.stopAudio : t.listen}</span>
+                {speaking && (
+                  <span className="vaidrik-eq text-[var(--bd-blue)]" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                )}
               </Button>
             )}
           </div>
@@ -429,8 +436,14 @@ export function VerdictReport({
           </dl>
 
           <div className="grid grid-cols-1 gap-2 border-t border-[var(--border-hairline)] pt-3 sm:grid-cols-2">
-            {safetyItems.map((item) => (
-              <div key={item.topicEn} className="rounded bg-white p-2.5 border border-[var(--border-hairline)]">
+            {safetyItems.map((item, idx) => (
+              <motion.div
+                key={item.topicEn}
+                initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22, delay: idx * 0.04, ease: [0.23, 1, 0.32, 1] }}
+                className="rounded bg-white p-2.5 border border-[var(--border-hairline)]"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-[var(--bd-navy)]">
                     {lang === "hi" ? item.topicHi : item.topicEn}
@@ -442,7 +455,7 @@ export function VerdictReport({
                 <p className="mt-1 text-xs leading-snug text-[var(--ink-secondary)]">
                   {lang === "hi" ? item.noteHi : item.noteEn}
                 </p>
-              </div>
+              </motion.div>
             ))}
           </div>
 
@@ -475,28 +488,38 @@ export function VerdictReport({
                 aria-hidden="true"
               />
             </button>
-            {proofOpen && (
-              <div className="space-y-1.5 border-t border-[var(--border-hairline)] px-3.5 py-3 text-xs leading-relaxed text-[var(--ink-secondary)]">
-                <p>
-                  <strong className="text-[var(--ink-primary)]">Testing Lab:</strong>{" "}
-                  {verdict.matched_alert.lab_name}
-                </p>
-                <p>
-                  <strong className="text-[var(--ink-primary)]">Govt Safety List:</strong>{" "}
-                  {verdict.matched_alert.cdsco_list_month}
-                </p>
-                <p>
-                  <strong className="text-[var(--ink-primary)]">Govt Order Ref:</strong>{" "}
-                  <span className="font-mono-code text-[var(--ink-primary)]">
-                    {verdict.matched_alert.gazette_ref}
-                  </span>
-                </p>
-                <p>
-                  <strong className="text-[var(--ink-primary)]">Lab Finding:</strong>{" "}
-                  {verdict.matched_alert.technical_reason}
-                </p>
-              </div>
-            )}
+            <AnimatePresence initial={false}>
+              {proofOpen && (
+                <motion.div
+                  initial={reduceMotion ? false : { opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={reduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                  transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+                  className="overflow-hidden"
+                >
+                  <div className="space-y-1.5 border-t border-[var(--border-hairline)] px-3.5 py-3 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                    <p>
+                      <strong className="text-[var(--ink-primary)]">Testing Lab:</strong>{" "}
+                      {verdict.matched_alert.lab_name}
+                    </p>
+                    <p>
+                      <strong className="text-[var(--ink-primary)]">Govt Safety List:</strong>{" "}
+                      {verdict.matched_alert.cdsco_list_month}
+                    </p>
+                    <p>
+                      <strong className="text-[var(--ink-primary)]">Govt Order Ref:</strong>{" "}
+                      <span className="font-mono-code text-[var(--ink-primary)]">
+                        {verdict.matched_alert.gazette_ref}
+                      </span>
+                    </p>
+                    <p>
+                      <strong className="text-[var(--ink-primary)]">Lab Finding:</strong>{" "}
+                      {verdict.matched_alert.technical_reason}
+                    </p>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         )}
 

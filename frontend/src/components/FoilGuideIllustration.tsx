@@ -1,3 +1,4 @@
+import { motion } from "framer-motion";
 import { UI_COPY, type Lang } from "@/lib/i18n";
 
 interface FoilGuideIllustrationProps {
@@ -8,7 +9,10 @@ export function FoilGuideIllustration({ lang }: FoilGuideIllustrationProps) {
   const t = UI_COPY[lang];
 
   return (
-    <aside
+    <motion.aside
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.36, delay: 0.06, ease: [0.23, 1, 0.32, 1] }}
       aria-label="Where to look on your medicine strip"
       className="rounded-lg border border-white/15 bg-[var(--bg-surface)] p-5 text-[var(--ink-primary)] shadow-[0_20px_48px_-16px_rgba(2,5,43,0.65)] sm:p-6"
     >
@@ -68,6 +72,6 @@ export function FoilGuideIllustration({ lang }: FoilGuideIllustrationProps) {
           <p>{t.tipsPriceBody}</p>
         </div>
       </div>
-    </aside>
+    </motion.aside>
   );
 }

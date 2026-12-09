@@ -254,13 +254,35 @@ class BatchProofBackendTests(unittest.TestCase):
         )
         with (
             patch.dict(os.environ, {"GEMINI_API_KEY": "test-key-not-real"}),
-            patch("extractor._call_gemini_sdk", return_value=fake_parsed),
-            patch("extractor._call_gemini_rest", return_value=fake_parsed),
+            patch("extractor._call_gemini_schema_sdk", return_value=fake_parsed),
+            patch("extractor._call_gemini_schema_rest", return_value=fake_parsed),
         ):
             res = extractor.extract_strip_or_bill(b"fake-jpg", mime_type="image/jpeg", filename="rx.jpg")
         self.assertEqual(res.source, "gemini")
         self.assertEqual(res.gst_percent, 12.0)
         self.assertEqual(res.batch_number, "G240199")
+
+    def test_voice_assist_verify_and_body_intent(self) -> None:
+        with TestClient(app_main.app) as client:
+            v_resp = client.post(
+                "/api/voice-assist",
+                json={"transcript": "Check Dolo-650 batch DLP2604A 15 tablets Rs 33.76", "lang": "en"},
+            )
+            self.assertEqual(v_resp.status_code, 200)
+            body = v_resp.json()
+            self.assertEqual(body["intent"], "verify_strip")
+            self.assertEqual(body["extraction"]["batch_number"], "DLP2604A")
+            self.assertIsNotNone(body["verdict"])
+            self.assertEqual(body["verdict"]["matched_alert"]["alert_id"], "CDSCO-NSQ-2026-09-014")
+            self.assertIn("Do not take", body["spoken_reply"])
+
+            b_resp = client.post(
+                "/api/voice-assist",
+                json={"transcript": "Is paracetamol safe for my liver?", "lang": "en"},
+            )
+            self.assertEqual(b_resp.status_code, 200)
+            self.assertEqual(b_resp.json()["intent"], "body_question")
+            self.assertEqual(b_resp.json()["category_hint"], "fever-pain")
 
 
 if __name__ == "__main__":

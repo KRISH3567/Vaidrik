@@ -6,6 +6,7 @@ import type {
   StripExtractionResult,
   VerifyRequest,
   VerifyResponse,
+  VoiceAssistResponse,
 } from "@/types";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
@@ -61,6 +62,26 @@ export async function verifyMedicineBatch(payload: VerifyRequest): Promise<Verif
     body: JSON.stringify(payload),
   });
   return parseJsonOrThrow<VerifyResponse>(resp);
+}
+
+export async function sendVoiceTranscript(transcript: string, lang: "en" | "hi"): Promise<VoiceAssistResponse> {
+  const resp = await fetch(`${API_BASE}/api/voice-assist`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ transcript, lang }),
+  });
+  return parseJsonOrThrow<VoiceAssistResponse>(resp);
+}
+
+export async function sendVoiceAudio(audioBlob: Blob, lang: "en" | "hi"): Promise<VoiceAssistResponse> {
+  const form = new FormData();
+  const ext = audioBlob.type.includes("mp4") ? "m4a" : audioBlob.type.includes("ogg") ? "ogg" : "webm";
+  form.append("file", audioBlob, `voice.${ext}`);
+  const resp = await fetch(`${API_BASE}/api/voice-audio?lang=${encodeURIComponent(lang)}`, {
+    method: "POST",
+    body: form,
+  });
+  return parseJsonOrThrow<VoiceAssistResponse>(resp);
 }
 
 export async function searchMedicines(query: string): Promise<SearchResponse> {

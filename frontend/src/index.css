@@ -112,6 +112,83 @@
   transform: scale(0.98);
 }
 
+@keyframes vaidrikScanSweep {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(420%);
+    opacity: 0;
+  }
+}
+
+.vaidrik-scan-beam {
+  animation: vaidrikScanSweep 1.65s var(--ease-out) infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes vaidrikEqBar {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.vaidrik-eq {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 12px;
+}
+
+.vaidrik-eq > span {
+  display: block;
+  width: 2px;
+  height: 100%;
+  border-radius: 999px;
+  background: currentColor;
+  transform-origin: center bottom;
+  animation: vaidrikEqBar 0.72s ease-in-out infinite;
+}
+
+.vaidrik-eq > span:nth-child(2) {
+  animation-delay: 0.14s;
+}
+
+.vaidrik-eq > span:nth-child(3) {
+  animation-delay: 0.28s;
+}
+
+.vaidrik-eq > span:nth-child(4) {
+  animation-delay: 0.08s;
+}
+
+@keyframes vaidrikPulseRing {
+  0% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+.vaidrik-pulse-ring {
+  animation: vaidrikPulseRing 1.35s var(--ease-out) infinite;
+  will-change: transform, opacity;
+}
+
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { ArrowRight, Search, ShieldAlert } from "lucide-react";
 import { VaidrikMark } from "@/components/BatchProofMark";
 import { CabinetView } from "@/components/CabinetView";
@@ -7,6 +8,7 @@ import { FoilGuideIllustration } from "@/components/FoilGuideIllustration";
 import { ScannerPanel } from "@/components/ScannerPanel";
 import { SearchAndBulletins } from "@/components/SearchAndBulletins";
 import { VerdictReport } from "@/components/VerdictReport";
+import { VoiceAssistant } from "@/components/VoiceAssistant";
 import { MEDICINE_CATEGORIES } from "@/lib/bodyEffects";
 import { UI_COPY, type Lang } from "@/lib/i18n";
 import {
@@ -32,6 +34,7 @@ import type {
   StripExtractionResult,
   VerifyRequest,
   VerifyResponse,
+  VoiceAssistResponse,
 } from "@/types";
 
 type ActiveTab = "scan" | "search" | "cabinet";
@@ -51,6 +54,7 @@ export function App() {
   const [deviceId] = useState<string>(() => getDeviceId());
   const [lang, setLang] = useState<Lang>("en");
   const [tab, setTab] = useState<ActiveTab>("scan");
+  const [voiceOpen, setVoiceOpen] = useState<boolean>(false);
   const [activeCategoryId, setActiveCategoryId] = useState<string>(MEDICINE_CATEGORIES[0].id);
 
   useEffect(() => {
@@ -147,6 +151,63 @@ export function App() {
     setEvidenceDataUrl(null);
     const nextForm = applyExtractionToForm(preset.extraction);
     await runVerification(nextForm);
+  }
+
+  function handleVoiceResult(res: VoiceAssistResponse) {
+    setErrorBanner(null);
+
+    if (res.intent === "verify_strip") {
+      if (res.extraction) {
+        setEvidenceDataUrl(null);
+        setExtractionMeta(res.extraction);
+        setForm({
+          medicine_name: res.extraction.medicine_name,
+          salt_composition: res.extraction.salt_composition,
+          manufacturer: res.extraction.manufacturer,
+          batch_number: res.extraction.batch_number,
+          expiry_date: res.extraction.expiry_date,
+          mrp_printed: res.extraction.mrp_printed,
+          units: res.extraction.units || 10,
+          gst_percent: res.extraction.gst_percent ?? 12,
+        });
+        setSavedToCabinet(false);
+      }
+      if (res.verdict) {
+        setVerdict(res.verdict);
+      }
+      setTab("scan");
+      window.setTimeout(() => {
+        document.getElementById("workbench-verdict")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 90);
+      return;
+    }
+
+    if (res.intent === "search_medicine" && res.extraction?.medicine_name) {
+      setSearchQuery(res.extraction.medicine_name);
+      void handleSearch(res.extraction.medicine_name);
+      setTab("search");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    if (res.intent === "body_question") {
+      const hintMap: Record<string, string> = {
+        "fever-pain": "fever-pain",
+        "bp-heart": "bp-heart",
+        "sugar-stomach": "sugar-stomach",
+        "sugar-gas": "sugar-stomach",
+        "infection-bones": "infection-bones",
+        "infection-strength": "infection-bones",
+      };
+      const targetCat = hintMap[res.category_hint];
+      if (targetCat && MEDICINE_CATEGORIES.some((c) => c.id === targetCat)) {
+        setActiveCategoryId(targetCat);
+      }
+      setTab("scan");
+      window.setTimeout(() => {
+        document.getElementById("body-guide")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 90);
+    }
   }
 
   async function handleImageSelected(file: File, previewDataUrl: string) {
@@ -282,7 +343,8 @@ export function App() {
 
   return (
     <ErrorBoundary>
-      <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+      <MotionConfig reducedMotion="user">
+        <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-[var(--bd-navy)] focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-white focus:outline-2 focus:outline-[var(--bd-orange)]"
@@ -318,10 +380,10 @@ export function App() {
                       onClick={() => setTab(item.id)}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "inline-flex h-[72px] shrink-0 items-center gap-1 border-b-[3px] text-xs font-medium whitespace-nowrap transition-colors cursor-pointer sm:gap-1.5 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--bd-blue)]",
+                        "relative inline-flex h-[72px] shrink-0 items-center gap-1 border-b-[3px] border-transparent text-xs font-medium whitespace-nowrap transition-colors cursor-pointer sm:gap-1.5 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--bd-blue)]",
                         active
-                          ? "border-[var(--bd-orange)] text-[var(--bd-navy)] font-semibold"
-                          : "border-transparent text-[var(--ink-secondary)] md:hover:border-[var(--bd-orange)] hover:text-[var(--bd-navy)]"
+                          ? "text-[var(--bd-navy)] font-semibold"
+                          : "text-[var(--ink-secondary)] md:hover:border-[var(--bd-orange)] hover:text-[var(--bd-navy)]"
                       )}
                     >
                       <span className="hidden sm:inline">{item.label}</span>
@@ -330,6 +392,14 @@ export function App() {
                         <span className="font-mono-code tabular-nums rounded bg-[var(--bd-blue)] px-1.5 py-0.5 text-[11px] font-bold text-white">
                           {item.badge}
                         </span>
+                      )}
+                      {active && (
+                        <motion.span
+                          layoutId="vaidrik-nav-bar"
+                          transition={{ type: "spring", stiffness: 460, damping: 36 }}
+                          aria-hidden="true"
+                          className="pointer-events-none absolute right-0 -bottom-[3px] left-0 h-[3px] bg-[var(--bd-orange)]"
+                        />
                       )}
                     </button>
                   );
@@ -389,7 +459,12 @@ export function App() {
               <section className="border-b-2 border-[var(--bd-orange)] bg-[var(--bd-navy)] text-white">
                 <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-8 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:py-12">
                   {/* Left: Editorial Display Copy + Why-to-Check */}
-                  <div className="lg:col-span-6">
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.32, ease: [0.23, 1, 0.32, 1] }}
+                    className="lg:col-span-6"
+                  >
                     <h1 className="font-display max-w-[16ch] text-[2.15rem] font-medium leading-[1.12] tracking-[-0.02em] text-white sm:text-[2.75rem]">
                       {t.heroTitleStart}{" "}
                       <span className="block italic text-[#C5D1FF]">{t.heroTitleAccent}</span>
@@ -431,7 +506,7 @@ export function App() {
                         {t.checkTelmaAlerts}
                       </button>
                     </div>
-                  </div>
+                  </motion.div>
 
                   {/* Right: Real Back-Edge Strip Guide ("Where to look on your strip") */}
                   <div className="lg:col-span-6">
@@ -508,6 +583,7 @@ export function App() {
                         onSelectDemo={handleSelectDemo}
                         onImageSelected={handleImageSelected}
                         onRunVerify={() => void runVerification(form)}
+                        onOpenVoice={() => setVoiceOpen(true)}
                       />
 
                       <div id="workbench-verdict" className={verdict ? "scroll-mt-24" : "hidden"}>
@@ -652,7 +728,7 @@ export function App() {
                 </form>
               </section>
 
-              <section aria-label="How daily medicines affect your body" className="bg-[var(--bg-canvas)] py-10">
+              <section id="body-guide" aria-label="How daily medicines affect your body" className="bg-[var(--bg-canvas)] py-10">
                 <div className="mx-auto max-w-6xl px-4 sm:px-6">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h2 className="font-display text-2xl font-normal text-[var(--bd-navy)] sm:text-3xl">
@@ -688,7 +764,15 @@ export function App() {
                   </div>
 
                   {/* Selected Category Detail Card */}
-                  <div className="mt-4 grid grid-cols-1 gap-6 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-5 sm:p-6 lg:grid-cols-12">
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={activeCategory.id}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+                      className="mt-4 grid grid-cols-1 gap-6 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-5 sm:p-6 lg:grid-cols-12"
+                    >
                     <div className="space-y-2.5 lg:col-span-7">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="font-display text-xl font-normal text-[var(--bd-navy)]">
@@ -746,7 +830,8 @@ export function App() {
                         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </div>
-                  </div>
+                  </motion.div>
+                  </AnimatePresence>
                 </div>
               </section>
 
@@ -828,13 +913,20 @@ export function App() {
             </div>
           </div>
 
-          <div className="border-t border-white/15 bg-[var(--bd-deep-navy)] px-4 py-4 sm:px-6">
+          <div className="border-t border-white/15 bg-[var(--bd-deep-navy)] px-4 py-4 pb-20 sm:px-6 sm:pb-16">
             <p className="mx-auto max-w-6xl text-xs leading-relaxed text-white/75">
               {t.footerDisclaimer}
             </p>
           </div>
         </footer>
+        <VoiceAssistant
+          lang={lang}
+          open={voiceOpen}
+          onOpenChange={setVoiceOpen}
+          onVoiceResult={handleVoiceResult}
+        />
       </div>
+      </MotionConfig>
     </ErrorBoundary>
   );
 }

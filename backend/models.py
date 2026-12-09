@@ -113,3 +113,20 @@ class PdfReportRequest(BaseModel):
     mrp_printed: Optional[float] = None
     units: int = 10
     evidence_image_data_url: Optional[str] = None
+
+
+class VoiceAssistRequest(BaseModel):
+    transcript: str = Field(min_length=1, max_length=600)
+    lang: Literal["en", "hi"] = "en"
+
+
+class VoiceAssistResponse(BaseModel):
+    source: Literal["gemini", "offline_fallback"] = "offline_fallback"
+    model_used: str = ""
+    intent: Literal["verify_strip", "search_medicine", "body_question", "general_help"] = "general_help"
+    transcript: str = ""
+    spoken_reply: str = ""
+    action_label: str = ""
+    category_hint: str = ""
+    extraction: Optional[StripExtractionResult] = None
+    verdict: Optional[VerifyResponse] = None

@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { ArrowRight, Camera, Loader2, ShieldCheck, Upload } from "lucide-react";
+import { motion } from "framer-motion";
+import { ArrowRight, Camera, Loader2, Mic, ShieldCheck, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UI_COPY, type Lang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,7 @@ export interface ScannerPanelProps {
   onSelectDemo: (preset: DemoPreset) => void;
   onImageSelected: (file: File, previewDataUrl: string) => void;
   onRunVerify: () => void;
+  onOpenVoice?: () => void;
 }
 
 const GLARE_SWAPS: Record<string, string> = {
@@ -74,6 +76,7 @@ export function ScannerPanel({
   onSelectDemo,
   onImageSelected,
   onRunVerify,
+  onOpenVoice,
 }: ScannerPanelProps) {
   const t = UI_COPY[lang];
   const cameraRef = useRef<HTMLInputElement | null>(null);
@@ -124,10 +127,16 @@ export function ScannerPanel({
           void handleFile(e.dataTransfer.files?.[0]);
         }}
         className={cn(
-          "rounded border border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 py-4 transition-colors",
+          "relative overflow-hidden rounded border border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 py-4 transition-colors",
           dragOver && "border-[var(--bd-blue)] bg-[var(--bd-blue-tint)]"
         )}
       >
+        {extracting && (
+          <div
+            aria-hidden="true"
+            className="vaidrik-scan-beam pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-[#044ED7]/0 via-[#044ED7]/18 to-[#044ED7]/0"
+          />
+        )}
         <input
           ref={cameraRef}
           type="file"
@@ -176,11 +185,28 @@ export function ScannerPanel({
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
               {t.pickGallery}
             </Button>
+            {onOpenVoice && (
+              <Button
+                variant="outline"
+                onClick={onOpenVoice}
+                disabled={extracting}
+                size="sm"
+                aria-label={lang === "hi" ? "आवाज़ से जानकारी बोलें" : "Speak strip details using Voice Agent"}
+              >
+                <Mic className="h-3.5 w-3.5 text-[var(--bd-orange)]" aria-hidden="true" />
+                {lang === "hi" ? "बोलें" : "Speak"}
+              </Button>
+            )}
           </div>
         </div>
 
         {evidenceDataUrl && (
-          <div className="mt-3 flex items-center gap-3 border-t border-[var(--border-hairline)] pt-3">
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+            className="mt-3 flex items-center gap-3 border-t border-[var(--border-hairline)] pt-3"
+          >
             <img
               src={evidenceDataUrl}
               alt="Attached strip or shop bill photo"
@@ -192,7 +218,7 @@ export function ScannerPanel({
               </p>
               <p>{lang === "hi" ? "जाँच से पहले नाम और बैच नंबर मिला लें।" : "Make sure the name and Batch No. below match your strip."}</p>
             </div>
-          </div>
+          </motion.div>
         )}
       </div>
 

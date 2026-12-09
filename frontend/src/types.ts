@@ -141,3 +141,17 @@ export interface CabinetItem {
   live_reason: string;
   matched_alert: LabProof | null;
 }
+
+export type VoiceIntent = "verify_strip" | "search_medicine" | "body_question" | "general_help";
+
+export interface VoiceAssistResponse {
+  source: "gemini" | "offline_fallback";
+  model_used: string;
+  intent: VoiceIntent;
+  transcript: string;
+  spoken_reply: string;
+  action_label: string;
+  category_hint: string;
+  extraction: StripExtractionResult | null;
+  verdict: VerifyResponse | null;
+}
