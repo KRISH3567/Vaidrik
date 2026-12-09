@@ -237,6 +237,31 @@ class BatchProofBackendTests(unittest.TestCase):
             self.assertIn("72.07", over_text)
             self.assertIn("3. NPPA Statutory Ceiling Price Calculation", over_text)
 
+    def test_extractor_defaults_zero_gst_to_12(self) -> None:
+        from unittest.mock import patch
+        import extractor
+
+        fake_parsed = extractor._GeminiStripSchema(
+            medicine_name="Telma-40",
+            salt_composition="Telmisartan 40 mg",
+            manufacturer="Glenmark Pharmaceuticals",
+            batch_number="G240199",
+            expiry_date="09/2027",
+            mrp_printed=210.0,
+            units=15,
+            gst_percent=0.0,
+            pack_type="blister strip",
+        )
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key-not-real"}),
+            patch("extractor._call_gemini_sdk", return_value=fake_parsed),
+            patch("extractor._call_gemini_rest", return_value=fake_parsed),
+        ):
+            res = extractor.extract_strip_or_bill(b"fake-jpg", mime_type="image/jpeg", filename="rx.jpg")
+        self.assertEqual(res.source, "gemini")
+        self.assertEqual(res.gst_percent, 12.0)
+        self.assertEqual(res.batch_number, "G240199")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

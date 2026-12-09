@@ -21,7 +21,7 @@ class _GeminiStripSchema(BaseModel):
     expiry_date: str = ""
     mrp_printed: Optional[float] = None
     units: int = 10
-    gst_percent: float = 12.0
+    gst_percent: Optional[float] = 12.0
     pack_type: str = "strip"
     confidence_notes: list[str] = Field(default_factory=list)
 
@@ -30,7 +30,8 @@ EXTRACTION_PROMPT = (
     "You are reading a photo of an Indian medicine blister strip or pharmacy bill. "
     "Extract the exact medicine/brand name, salt composition, manufacturer, embossed batch number "
     "(pay close attention to O vs 0, I vs 1, S vs 5, B vs 8), expiry date (MM/YYYY), printed MRP in INR, "
-    "tablet/unit count in the pack or billed quantity, and GST percentage if shown. "
+    "tablet/unit count in the pack or billed quantity, and GST percentage if explicitly itemized "
+    "(if a strip only states 'INCL. OF ALL TAXES' without listing a GST rate, return 12.0 rather than 0). "
     "If any embossed character is unclear due to aluminum foil glare, mention it briefly in confidence_notes. "
     "Return strictly structured JSON matching keys: medicine_name, salt_composition, manufacturer, batch_number, "
     "expiry_date, mrp_printed, units, gst_percent, pack_type, confidence_notes."
@@ -204,6 +205,7 @@ def extract_strip_or_bill(image_bytes: bytes, mime_type: str, filename: str = "u
                 else _call_gemini_rest(api_key, model_name, image_bytes, mime_type)
             )
             if parsed is not None:
+                gst_val = parsed.gst_percent if (parsed.gst_percent is not None and parsed.gst_percent > 0) else 12.0
                 res = StripExtractionResult(
                     source="gemini",
                     model_used=model_name,
@@ -214,7 +216,7 @@ def extract_strip_or_bill(image_bytes: bytes, mime_type: str, filename: str = "u
                     expiry_date=parsed.expiry_date,
                     mrp_printed=parsed.mrp_printed,
                     units=max(1, parsed.units),
-                    gst_percent=parsed.gst_percent,
+                    gst_percent=gst_val,
                     pack_type=parsed.pack_type or "strip",
                     confidence_notes=parsed.confidence_notes,
                 )
