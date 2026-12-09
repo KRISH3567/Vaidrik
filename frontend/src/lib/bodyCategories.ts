@@ -89,3 +89,12 @@ export const MEDICINE_CATEGORIES: MedicineCategoryItem[] = [
     sampleSalt: "Amoxycillin 500 mg + Clavulanic Acid 125 mg",
   },
 ];
+
+export const VOICE_CATEGORY_HINT_MAP: Record<string, string> = {
+  "fever-pain": "fever-pain",
+  "bp-heart": "bp-heart",
+  "sugar-stomach": "sugar-stomach",
+  "sugar-gas": "sugar-stomach",
+  "infection-bones": "infection-bones",
+  "infection-strength": "infection-bones",
+};

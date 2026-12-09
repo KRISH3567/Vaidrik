@@ -7,6 +7,16 @@ from pydantic import BaseModel, Field, field_validator
 
 VerdictStatus = Literal["No Alert Found", "Check Needed", "Flagged Batch / Overcharge"]
 
+DISCLAIMER = (
+    "Official batch and govt price check only, not a doctor prescription. "
+    "Always ask a doctor or medical shop before stopping regular medicine."
+)
+
+BATCH_SCOPE_NOTICE = (
+    "A govt lab safety notice applies strictly to the exact listed batch number, "
+    "not necessarily to every pack of that medicine brand."
+)
+
 
 class FieldConfidence(BaseModel):
     field: str

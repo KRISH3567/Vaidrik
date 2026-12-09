@@ -1,23 +1,20 @@
 import { useEffect, useState } from "react";
 import type { ActiveTab } from "@/components/SiteHeader";
-import { MEDICINE_CATEGORIES } from "@/lib/bodyCategories";
+import { useCabinetActions } from "@/hooks/useCabinetActions";
+import { MEDICINE_CATEGORIES, VOICE_CATEGORY_HINT_MAP } from "@/lib/bodyCategories";
 import type { Lang } from "@/lib/i18n";
 import {
-  deleteCabinetItem,
   downloadReportPdf,
   extractStripImage,
   fetchBulletins,
   fetchCabinet,
   fetchDemos,
   getDeviceId,
-  saveToCabinet,
   searchMedicines,
-  simulateCabinetRecall,
   verifyMedicineBatch,
 } from "@/lib/api";
 import type {
   BulletinItem,
-  CabinetItem,
   DemoPreset,
   SearchAlertRow,
   SearchResponse,
@@ -47,8 +44,6 @@ export function useVaidrikWorkspace() {
 
   const [demos, setDemos] = useState<DemoPreset[]>([]);
   const [bulletins, setBulletins] = useState<BulletinItem[]>([]);
-  const [cabinet, setCabinet] = useState<CabinetItem[]>([]);
-  const [cabinetLoading, setCabinetLoading] = useState<boolean>(true);
 
   const [form, setForm] = useState<VerifyRequest>(INITIAL_FORM);
   const [extractionMeta, setExtractionMeta] = useState<StripExtractionResult | null>(null);
@@ -57,16 +52,27 @@ export function useVaidrikWorkspace() {
 
   const [extracting, setExtracting] = useState(false);
   const [verifying, setVerifying] = useState(false);
-  const [savingCabinet, setSavingCabinet] = useState(false);
-  const [savedToCabinet, setSavedToCabinet] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
-  const [simulatingRecall, setSimulatingRecall] = useState(false);
-  const [simulationNotice, setSimulationNotice] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResult, setSearchResult] = useState<SearchResponse | null>(null);
   const [searching, setSearching] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  const {
+    cabinet,
+    setCabinet,
+    cabinetLoading,
+    setCabinetLoading,
+    savingCabinet,
+    savedToCabinet,
+    setSavedToCabinet,
+    simulatingRecall,
+    simulationNotice,
+    handleSaveToCabinet,
+    handleSimulateRecall,
+    handleDeleteCabinetItem,
+  } = useCabinetActions({ deviceId, setBulletins, setErrorBanner });
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -161,15 +167,7 @@ export function useVaidrikWorkspace() {
     }
 
     if (res.intent === "body_question") {
-      const hintMap: Record<string, string> = {
-        "fever-pain": "fever-pain",
-        "bp-heart": "bp-heart",
-        "sugar-stomach": "sugar-stomach",
-        "sugar-gas": "sugar-stomach",
-        "infection-bones": "infection-bones",
-        "infection-strength": "infection-bones",
-      };
-      const targetCat = hintMap[res.category_hint];
+      const targetCat = VOICE_CATEGORY_HINT_MAP[res.category_hint];
       if (targetCat && MEDICINE_CATEGORIES.some((c) => c.id === targetCat)) {
         setActiveCategoryId(targetCat);
       }
@@ -194,31 +192,6 @@ export function useVaidrikWorkspace() {
       setErrorBanner(err instanceof Error ? err.message : "Could not read image.");
     } finally {
       setExtracting(false);
-    }
-  }
-
-  async function handleSaveToCabinet() {
-    if (!form.medicine_name.trim() || !form.batch_number.trim()) return;
-    setSavingCabinet(true);
-    setErrorBanner(null);
-    try {
-      await saveToCabinet({
-        device_id: deviceId,
-        medicine_name: form.medicine_name,
-        salt_composition: form.salt_composition,
-        manufacturer: form.manufacturer,
-        batch_number: form.batch_number,
-        expiry_date: form.expiry_date,
-        mrp_printed: form.mrp_printed,
-        units: form.units,
-      });
-      const updated = await fetchCabinet(deviceId);
-      setCabinet(updated);
-      setSavedToCabinet(true);
-    } catch (err: unknown) {
-      setErrorBanner(err instanceof Error ? err.message : "Could not save strip to cabinet.");
-    } finally {
-      setSavingCabinet(false);
     }
   }
 
@@ -255,36 +228,6 @@ export function useVaidrikWorkspace() {
       setErrorBanner(err instanceof Error ? err.message : "Search failed.");
     } finally {
       setSearching(false);
-    }
-  }
-
-  async function handleSimulateRecall() {
-    setSimulatingRecall(true);
-    setErrorBanner(null);
-    try {
-      const res = await simulateCabinetRecall(deviceId);
-      setCabinet(res.items);
-      const updatedBulletins = await fetchBulletins();
-      setBulletins(updatedBulletins);
-      setSimulationNotice(
-        res.flagged_cabinet_items > 0
-          ? `December 2026 CDSCO notice (${res.simulated_alert_id}) arrived: ${res.flagged_cabinet_items} saved medicine strip(s) in your cabinet now show a safety alert.`
-          : `Notice ${res.simulated_alert_id} (batch ${res.simulated_batch}) checked. Save the Glycomet-500 SR sample first if you would like to watch an existing item update live.`
-      );
-    } catch (err: unknown) {
-      setErrorBanner(err instanceof Error ? err.message : "Notice check failed.");
-    } finally {
-      setSimulatingRecall(false);
-    }
-  }
-
-  async function handleDeleteCabinetItem(id: number) {
-    setErrorBanner(null);
-    try {
-      await deleteCabinetItem(id, deviceId);
-      setCabinet((prev) => prev.filter((item) => item.id !== id));
-    } catch (err: unknown) {
-      setErrorBanner(err instanceof Error ? err.message : "Could not remove item.");
     }
   }
 
@@ -339,7 +282,7 @@ export function useVaidrikWorkspace() {
     handleSelectDemo,
     handleVoiceResult,
     handleImageSelected,
-    handleSaveToCabinet,
+    handleSaveToCabinet: () => handleSaveToCabinet(form),
     handleDownloadPdf,
     handleSearch,
     handleSimulateRecall,

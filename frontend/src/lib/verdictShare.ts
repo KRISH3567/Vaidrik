@@ -1,6 +1,25 @@
-import type { AdviceTone } from "@/lib/bodyEffects";
+import type { AdviceTone, BodyEffectProfile } from "@/lib/bodyEffects";
 import type { Lang } from "@/lib/i18n";
 import type { VerifyRequest, VerifyResponse } from "@/types";
+
+export function buildSpokenVerdictSummary(
+  lang: Lang,
+  form: VerifyRequest,
+  verdict: VerifyResponse,
+  bodyEffect: BodyEffectProfile,
+  isBatchUnsafe: boolean,
+  isOverchargeOnly: boolean
+): string {
+  if (lang === "hi") {
+    const statusLine = isBatchUnsafe
+      ? "सावधान, यह बैच सुरक्षित नहीं है। यह गोली न खाएँ।"
+      : isOverchargeOnly
+        ? "बैच सुरक्षित है, लेकिन दुकानदार ने ज़्यादा पैसे लिए हैं।"
+        : "इस बैच पर कोई सरकारी चेतावनी नहीं मिली।";
+    return `${form.medicine_name}. ${statusLine} ${bodyEffect.helpsWithHi} ${bodyEffect.careWarningHi}`;
+  }
+  return `${verdict.headline}. ${verdict.plain_english_reason} ${bodyEffect.helpsWithEn} ${bodyEffect.careWarningEn}`;
+}
 
 export function toneBadgeClass(tone: AdviceTone): string {
   if (tone === "unsafe") {

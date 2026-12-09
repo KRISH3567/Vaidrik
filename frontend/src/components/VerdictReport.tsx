@@ -1,27 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import {
-  AlertTriangle,
-  ArrowRight,
-  BookmarkCheck,
-  BookmarkPlus,
-  FileDown,
-  IndianRupee,
-  Loader2,
-  Share2,
-  ShieldAlert,
-  ShieldCheck,
-  Volume2,
-  VolumeX,
-} from "lucide-react";
+import { AlertTriangle, IndianRupee, ShieldAlert, ShieldCheck, Volume2, VolumeX } from "lucide-react";
 import { BodySafetyCard } from "@/components/BodySafetyCard";
 import { LabProofDrawer, PriceForensicsCard } from "@/components/PriceForensicsCard";
+import { VerdictActionBar } from "@/components/VerdictActionBar";
 import { Button } from "@/components/ui/button";
 import { getBodyEffectProfile } from "@/lib/bodyEffects";
 import { UI_COPY, type Lang } from "@/lib/i18n";
 import { isSpeechSupported, speakBilingual, stopSpeech } from "@/lib/speech";
 import { cn } from "@/lib/utils";
-import { buildWhatsAppSummary } from "@/lib/verdictShare";
+import { buildSpokenVerdictSummary, buildWhatsAppSummary } from "@/lib/verdictShare";
 import type { VerifyRequest, VerifyResponse } from "@/types";
 
 export interface VerdictReportProps {
@@ -97,12 +85,17 @@ export function VerdictReport({
       return;
     }
 
+    if (!verdict) return;
     setAudioNotice(null);
     clearSpeechTimer();
-    const spokenText =
-      lang === "hi"
-        ? `${form.medicine_name}. ${isBatchUnsafe ? "सावधान, यह बैच सुरक्षित नहीं है। यह गोली न खाएँ।" : isOverchargeOnly ? "बैच सुरक्षित है, लेकिन दुकानदार ने ज़्यादा पैसे लिए हैं।" : "इस बैच पर कोई सरकारी चेतावनी नहीं मिली।"} ${bodyEffect.helpsWithHi} ${bodyEffect.careWarningHi}`
-        : `${verdict?.headline}. ${verdict?.plain_english_reason} ${bodyEffect.helpsWithEn} ${bodyEffect.careWarningEn}`;
+    const spokenText = buildSpokenVerdictSummary(
+      lang,
+      form,
+      verdict,
+      bodyEffect,
+      isBatchUnsafe,
+      isOverchargeOnly
+    );
 
     setSpeaking(true);
     speechCancelRef.current = speakBilingual(spokenText, lang, {
@@ -278,53 +271,19 @@ export function VerdictReport({
           />
         )}
 
-        {/* Next Steps + Save / PDF / WhatsApp Share */}
-        {verdict.next_steps.length > 0 && (
-          <div className="mt-4 divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)]">
-            {verdict.next_steps.map((step) => (
-              <div
-                key={step}
-                className="flex items-start gap-2.5 py-2.5 text-sm text-[var(--ink-secondary)]"
-              >
-                <ArrowRight className="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" aria-hidden="true" />
-                <span>{step}</span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="mt-5 flex flex-wrap gap-2.5">
-          <Button
-            variant={savedToCabinet ? "secondary" : "primary"}
-            onClick={onSaveToCabinet}
-            disabled={savingCabinet || savedToCabinet}
-          >
-            {savedToCabinet ? (
-              <BookmarkCheck className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
-            )}
-            {savedToCabinet ? t.savedInHomeBox : savingCabinet ? t.savingText : t.saveToHomeBox}
-          </Button>
-          <Button variant="outline" onClick={handleWhatsAppShare}>
-            <Share2 className="h-4 w-4 text-[var(--status-safe)]" aria-hidden="true" />
-            {t.shareWhatsApp}
-          </Button>
-          <Button variant="outline" onClick={onDownloadPdf} disabled={downloadingPdf}>
-            {downloadingPdf ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <FileDown className="h-4 w-4" aria-hidden="true" />
-            )}
-            {isBatchUnsafe || isOverchargeOnly ? t.downloadChemistProof : t.downloadSafeSlip}
-          </Button>
-        </div>
-
-        {shareNotice && (
-          <p role="status" className="mt-2.5 text-xs font-medium text-[var(--status-safe)]">
-            {shareNotice}
-          </p>
-        )}
+        <VerdictActionBar
+          lang={lang}
+          nextSteps={verdict.next_steps}
+          isBatchUnsafe={isBatchUnsafe}
+          isOverchargeOnly={isOverchargeOnly}
+          savingCabinet={savingCabinet}
+          savedToCabinet={savedToCabinet}
+          downloadingPdf={downloadingPdf}
+          shareNotice={shareNotice}
+          onSaveToCabinet={onSaveToCabinet}
+          onWhatsAppShare={handleWhatsAppShare}
+          onDownloadPdf={onDownloadPdf}
+        />
       </motion.section>
     </AnimatePresence>
   );

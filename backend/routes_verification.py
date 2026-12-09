@@ -7,6 +7,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
+from catalog_search import search_medicines
 from db import get_conn
 from extractor import build_field_confidences, default_extractor
 from models import (
@@ -20,7 +21,7 @@ from pdf_export import build_grievance_pdf
 from ports import StructuredExtractor
 from security import SlidingWindowRateLimiter, read_bounded_upload
 from seed_data import DEMO_PRESETS
-from verifier import search_medicines, verify_medicine
+from verifier import verify_medicine
 
 router = APIRouter(prefix="/api", tags=["verification"])
 _ai_limiter = SlidingWindowRateLimiter(max_requests=90, window_seconds=60)
