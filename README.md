@@ -104,8 +104,13 @@ Copy `.env.example` to `.env` if you want live `GEMINI_API_KEY` photo scanning; 
 
 ```powershell
 python -m unittest discover -s backend/tests -v
-cd frontend; npm run lint; npm run build
+cd frontend; npm test; npm run lint; npm run build
 ```
+
+### Architecture Overview (Modular SOLID Layout)
+
+- **Backend:** Split into `ports.py` (`Protocol` abstractions), `extractor.py` (`GeminiExtractor`), `fallback_parsers.py`, `verifier.py` + `nppa_forensics.py`, `security.py` (magic-byte file verification, chunked upload bounds, sliding-window rate limiter, security headers), `routes_verification.py`, and `routes_cabinet.py` (`APIRouter` + FastAPI `Depends` injection).
+- **Frontend:** Split into workspace hook (`hooks/useVaidrikWorkspace.ts`), voice capture hook (`hooks/useVoiceCapture.ts`), shared utilities (`lib/speech.ts`, `lib/imagePrep.ts`, `lib/verdictShare.ts`), focused UI modules (`SiteHeader`, `HeroBanner`, `ScannerPanel`, `StripPhotoDropbox`, `VerdictReport`, `PriceForensicsCard`, `BodySafetyCard`, `VoiceAssistant`, `VoiceReplyCard`), and Vitest unit tests (`lib/__tests__/vaidrik.test.ts`).
 
 ### API Endpoints
 

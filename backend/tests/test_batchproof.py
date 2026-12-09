@@ -358,6 +358,34 @@ class BatchProofBackendTests(unittest.TestCase):
             self.assertEqual(corrupt_pdf.status_code, 200)
             self.assertEqual(corrupt_pdf.content[:5], b"%PDF-")
 
+            spoofed_jpg = client.post(
+                "/api/extract",
+                files={"file": ("evil.jpg", b"not-a-real-jpeg-signature", "image/jpeg")},
+            )
+            self.assertEqual(spoofed_jpg.status_code, 400)
+
+            spoofed_audio = client.post(
+                "/api/voice-audio",
+                files={"file": ("evil.webm", b"not-a-real-audio-container", "audio/webm")},
+            )
+            self.assertEqual(spoofed_audio.status_code, 400)
+
+            bad_device = client.get("/api/cabinet", params={"device_id": "../bad<script>"})
+            self.assertEqual(bad_device.status_code, 422)
+
+    def test_sliding_window_rate_limiter_enforces_limit(self) -> None:
+        from types import SimpleNamespace
+        from fastapi import HTTPException
+        from security import SlidingWindowRateLimiter
+
+        limiter = SlidingWindowRateLimiter(max_requests=2, window_seconds=60)
+        fake_req = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"))
+        limiter.check(fake_req)  # type: ignore[arg-type]
+        limiter.check(fake_req)  # type: ignore[arg-type]
+        with self.assertRaises(HTTPException) as ctx:
+            limiter.check(fake_req)  # type: ignore[arg-type]
+        self.assertEqual(ctx.exception.status_code, 429)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
-import { motion } from "framer-motion";
-import { ArrowRight, Camera, Loader2, Mic, ShieldCheck, Upload } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, Loader2, ShieldCheck } from "lucide-react";
+import { StripPhotoDropbox } from "@/components/StripPhotoDropbox";
 import { Button } from "@/components/ui/button";
 import { UI_COPY, type Lang } from "@/lib/i18n";
+import { findAmbiguousBatchChars, GLARE_SWAPS } from "@/lib/imagePrep";
 import { cn } from "@/lib/utils";
 import type { DemoPreset, StripExtractionResult, VerifyRequest } from "@/types";
 
@@ -19,46 +20,6 @@ export interface ScannerPanelProps {
   onImageSelected: (file: File, previewDataUrl: string) => void;
   onRunVerify: () => void;
   onOpenVoice?: () => void;
-}
-
-const GLARE_SWAPS: Record<string, string> = {
-  "0": "O",
-  O: "0",
-  "1": "I",
-  I: "1",
-  L: "1",
-  "5": "S",
-  S: "5",
-  "8": "B",
-  B: "8",
-};
-
-function makeCompactDataUrl(file: File): Promise<string> {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const src = typeof reader.result === "string" ? reader.result : "";
-      const img = new Image();
-      img.onload = () => {
-        const maxSide = 720;
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(src);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.82));
-      };
-      img.onerror = () => resolve(src);
-      img.src = src;
-    };
-    reader.onerror = () => resolve("");
-    reader.readAsDataURL(file);
-  });
 }
 
 const INPUT_CLASS =
@@ -79,16 +40,7 @@ export function ScannerPanel({
   onOpenVoice,
 }: ScannerPanelProps) {
   const t = UI_COPY[lang];
-  const cameraRef = useRef<HTMLInputElement | null>(null);
-  const uploadRef = useRef<HTMLInputElement | null>(null);
-  const [dragOver, setDragOver] = useState(false);
   const [showTax, setShowTax] = useState(false);
-
-  async function handleFile(file: File | undefined) {
-    if (!file) return;
-    const preview = await makeCompactDataUrl(file);
-    onImageSelected(file, preview);
-  }
 
   function swapCharAt(index: number) {
     const chars = form.batch_number.split("");
@@ -103,10 +55,7 @@ export function ScannerPanel({
     return extractionMeta.fields.some((f) => f.field === name && f.needs_review);
   }
 
-  const ambiguousPositions = form.batch_number
-    .split("")
-    .map((ch, idx) => ({ ch, idx, swap: GLARE_SWAPS[ch.toUpperCase()] }))
-    .filter((entry) => Boolean(entry.swap));
+  const ambiguousPositions = findAmbiguousBatchChars(form.batch_number);
 
   return (
     <section
@@ -114,113 +63,13 @@ export function ScannerPanel({
       aria-label="Medicine strip verification workbench"
       className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-card)] sm:p-6"
     >
-      {/* Photo Drop Box */}
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragOver(true);
-        }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragOver(false);
-          void handleFile(e.dataTransfer.files?.[0]);
-        }}
-        className={cn(
-          "relative overflow-hidden rounded border border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 py-4 transition-colors",
-          dragOver && "border-[var(--bd-blue)] bg-[var(--bd-blue-tint)]"
-        )}
-      >
-        {extracting && (
-          <div
-            aria-hidden="true"
-            className="vaidrik-scan-beam pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-[#044ED7]/0 via-[#044ED7]/18 to-[#044ED7]/0"
-          />
-        )}
-        <input
-          ref={cameraRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          hidden
-          tabIndex={-1}
-          aria-hidden="true"
-          onChange={(e) => void handleFile(e.target.files?.[0])}
-        />
-        <input
-          ref={uploadRef}
-          type="file"
-          accept="image/*"
-          hidden
-          tabIndex={-1}
-          aria-hidden="true"
-          onChange={(e) => void handleFile(e.target.files?.[0])}
-        />
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-semibold text-[var(--ink-primary)]">{t.dropTitle}</p>
-            <p className="mt-0.5 text-xs text-[var(--ink-muted)]">{t.dropSub}</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              onClick={() => cameraRef.current?.click()}
-              disabled={extracting}
-              size="sm"
-              variant="primary"
-            >
-              {extracting ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              {extracting ? t.readingPhoto : t.takePhoto}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => uploadRef.current?.click()}
-              disabled={extracting}
-              size="sm"
-            >
-              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-              {t.pickGallery}
-            </Button>
-            {onOpenVoice && (
-              <Button
-                variant="outline"
-                onClick={onOpenVoice}
-                disabled={extracting}
-                size="sm"
-                aria-label={lang === "hi" ? "आवाज़ से जानकारी बोलें" : "Speak strip details using Voice Agent"}
-              >
-                <Mic className="h-3.5 w-3.5 text-[var(--bd-orange)]" aria-hidden="true" />
-                {lang === "hi" ? "बोलें" : "Speak"}
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {evidenceDataUrl && (
-          <motion.div
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-            className="mt-3 flex items-center gap-3 border-t border-[var(--border-hairline)] pt-3"
-          >
-            <img
-              src={evidenceDataUrl}
-              alt="Attached strip or shop bill photo"
-              className="photo-clean h-14 w-20 shrink-0 rounded border border-[var(--border-hairline)] object-cover"
-            />
-            <div className="text-xs text-[var(--ink-secondary)]">
-              <p className="font-semibold text-[var(--ink-primary)]">
-                {lang === "hi" ? "फोटो सेव हो गई — नीचे विवरण देखें" : "Photo saved for your slip"}
-              </p>
-              <p>{lang === "hi" ? "जाँच से पहले नाम और बैच नंबर मिला लें।" : "Make sure the name and Batch No. below match your strip."}</p>
-            </div>
-          </motion.div>
-        )}
-      </div>
+      <StripPhotoDropbox
+        lang={lang}
+        evidenceDataUrl={evidenceDataUrl}
+        extracting={extracting}
+        onImageSelected={onImageSelected}
+        onOpenVoice={onOpenVoice}
+      />
 
       {/* Strip Details Form */}
       <form
@@ -276,6 +125,7 @@ export function ScannerPanel({
             <input
               type="text"
               required
+              aria-invalid={needsFieldReview("medicine_name") || undefined}
               value={form.medicine_name}
               onChange={(e) => onFormChange({ ...form, medicine_name: e.target.value })}
               placeholder="e.g. Dolo-650"
@@ -310,6 +160,7 @@ export function ScannerPanel({
             <input
               type="text"
               required
+              aria-invalid={needsFieldReview("batch_number") || undefined}
               spellCheck={false}
               autoComplete="off"
               autoCapitalize="characters"

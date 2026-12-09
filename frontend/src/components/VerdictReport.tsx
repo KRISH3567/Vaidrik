@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-  Activity,
   AlertTriangle,
   ArrowRight,
   BookmarkCheck,
   BookmarkPlus,
-  ChevronDown,
-  Clock,
   FileDown,
   IndianRupee,
   Loader2,
@@ -17,11 +14,14 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { BodySafetyCard } from "@/components/BodySafetyCard";
+import { LabProofDrawer, PriceForensicsCard } from "@/components/PriceForensicsCard";
 import { Button } from "@/components/ui/button";
-import { getBodyEffectProfile, type AdviceTone } from "@/lib/bodyEffects";
+import { getBodyEffectProfile } from "@/lib/bodyEffects";
 import { UI_COPY, type Lang } from "@/lib/i18n";
 import { isSpeechSupported, speakBilingual, stopSpeech } from "@/lib/speech";
 import { cn } from "@/lib/utils";
+import { buildWhatsAppSummary } from "@/lib/verdictShare";
 import type { VerifyRequest, VerifyResponse } from "@/types";
 
 export interface VerdictReportProps {
@@ -33,16 +33,6 @@ export interface VerdictReportProps {
   downloadingPdf: boolean;
   onSaveToCabinet: () => void;
   onDownloadPdf: () => void;
-}
-
-function toneBadgeClass(tone: AdviceTone): string {
-  if (tone === "unsafe") {
-    return "border-[var(--status-flagged-border)] bg-[var(--status-flagged-bg)] text-[var(--status-flagged)]";
-  }
-  if (tone === "caution") {
-    return "border-[var(--status-caution-border)] bg-[var(--status-caution-bg)] text-[var(--status-caution)]";
-  }
-  return "border-[var(--status-safe-border)] bg-[var(--status-safe-bg)] text-[var(--status-safe)]";
 }
 
 export function VerdictReport({
@@ -127,27 +117,17 @@ export function VerdictReport({
   }
 
   function handleWhatsAppShare() {
-    const lineStatus = isBatchUnsafe
-      ? lang === "hi"
-        ? `सावधान! ${form.medicine_name} (बैच ${form.batch_number}) सरकारी जाँच में खराब निकला है — इसे न खाएँ।`
-        : `WARNING: Do not take ${form.medicine_name} (Batch ${form.batch_number}). It failed govt safety tests.`
-      : isOverchargeOnly && verdict?.price_forensics?.overcharge_amount
-      ? lang === "hi"
-        ? `${form.medicine_name} (बैच ${form.batch_number}): बैच सुरक्षित है, लेकिन तय सरकारी दाम से ₹${verdict.price_forensics.overcharge_amount.toFixed(2)} ज़्यादा लिया गया। हेल्पलाइन: 1915`
-        : `${form.medicine_name} (Batch ${form.batch_number}): Batch is safe, but billed ₹${verdict.price_forensics.overcharge_amount.toFixed(2)} above govt price cap. Consumer Helpline: 1915.`
-      : lang === "hi"
-      ? `${form.medicine_name} (बैच ${form.batch_number}): 2026 सरकारी सूची में कोई चेतावनी नहीं मिली। (${bodyEffect.foodTimingHi})`
-      : `${form.medicine_name} (Batch ${form.batch_number}): No safety warning found on 2026 govt list. (${bodyEffect.foodTimingEn})`;
-
-    const encoded = encodeURIComponent(lineStatus);
+    if (!verdict) return;
+    const shareText = buildWhatsAppSummary(lang, form, verdict, isBatchUnsafe, isOverchargeOnly);
+    const encoded = encodeURIComponent(shareText);
     if (typeof navigator !== "undefined" && navigator.clipboard) {
-      void navigator.clipboard.writeText(lineStatus).catch(() => undefined);
+      void navigator.clipboard.writeText(shareText).catch(() => undefined);
     }
     window.open(`https://wa.me/?text=${encoded}`, "_blank", "noopener,noreferrer");
     setShareNotice(t.copiedNotice);
   }
 
-  const speechSupported = typeof window !== "undefined" && "speechSynthesis" in window;
+  const speechSupported = isSpeechSupported();
 
   const statusTone = isBatchUnsafe
     ? {
@@ -180,21 +160,6 @@ export function VerdictReport({
         icon: <ShieldCheck className="h-5 w-5 text-[var(--status-safe)]" aria-hidden="true" />,
         headlineColor: "text-[var(--status-safe)]",
       };
-
-  const safetyItems = [
-    bodyEffect.safetyAdvice.alcohol,
-    bodyEffect.safetyAdvice.pregnancy,
-    bodyEffect.safetyAdvice.liver,
-    bodyEffect.safetyAdvice.kidney,
-  ];
-
-  const ceilingPerTablet = verdict.price_forensics?.ceiling_per_unit
-    ? verdict.price_forensics.ceiling_per_unit * (1 + (verdict.price_forensics.gst_percent || 0) / 100)
-    : null;
-  const paidPerTablet =
-    verdict.price_forensics?.mrp_printed != null && (verdict.price_forensics.units_evaluated || 0) > 0
-      ? verdict.price_forensics.mrp_printed / verdict.price_forensics.units_evaluated
-      : null;
 
   return (
     <AnimatePresence mode="wait">
@@ -297,196 +262,20 @@ export function VerdictReport({
           </div>
 
           {verdict.price_forensics && (
-            <div className="py-3 text-sm">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="font-medium text-[var(--ink-secondary)]">
-                  {lang === "hi" ? "सरकारी सही दाम जाँच" : "Govt fair price check"}
-                </span>
-                {!verdict.price_forensics.nppa_matched ||
-                verdict.price_forensics.legal_max_mrp === null ? (
-                  <span className="text-[var(--ink-secondary)]">
-                    {lang === "hi"
-                      ? "इस दवा का तय सरकारी दाम सूची में नहीं"
-                      : "No fixed govt price set for this medicine"}
-                  </span>
-                ) : (
-                  <span className="text-xs text-[var(--ink-muted)]">
-                    {verdict.price_forensics.units_evaluated} {lang === "hi" ? "गोली + टैक्स" : `units + ${verdict.price_forensics.gst_percent}% tax`}
-                  </span>
-                )}
-              </div>
-
-              {verdict.price_forensics.nppa_matched &&
-                verdict.price_forensics.legal_max_mrp !== null && (
-                  <dl className="mt-2 divide-y divide-[var(--border-hairline)] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/55 px-3">
-                    <div className="flex items-baseline justify-between gap-3 py-2">
-                      <dt className="text-[var(--ink-secondary)]">
-                        {lang === "hi" ? "सरकारी अधिकतम दाम (पूरा पैक)" : "Max govt price (pack)"}
-                      </dt>
-                      <dd className="font-mono-code tabular-nums font-semibold text-[var(--ink-primary)]">
-                        ₹{verdict.price_forensics.legal_max_mrp.toFixed(2)}
-                        {ceilingPerTablet !== null && (
-                          <span className="ml-2 text-xs font-normal text-[var(--ink-muted)]">
-                            (₹{ceilingPerTablet.toFixed(2)}/{lang === "hi" ? "गोली" : "pill"})
-                          </span>
-                        )}
-                      </dd>
-                    </div>
-                    {verdict.price_forensics.mrp_printed !== null && (
-                      <div className="flex items-baseline justify-between gap-3 py-2">
-                        <dt className="text-[var(--ink-secondary)]">
-                          {lang === "hi" ? "आपने दिया / छपा दाम" : "Printed MRP / Paid"}
-                        </dt>
-                        <dd
-                          className={cn(
-                            "font-mono-code tabular-nums font-semibold",
-                            verdict.price_forensics.overcharge_detected
-                              ? "text-[var(--status-flagged)]"
-                              : "text-[var(--status-safe)]"
-                          )}
-                        >
-                          ₹{verdict.price_forensics.mrp_printed.toFixed(2)}
-                          {paidPerTablet !== null && (
-                            <span className="ml-1.5 text-xs font-normal text-[var(--ink-muted)]">
-                              (₹{paidPerTablet.toFixed(2)}/{lang === "hi" ? "गोली" : "pill"})
-                            </span>
-                          )}
-                          {verdict.price_forensics.overcharge_detected &&
-                          verdict.price_forensics.overcharge_amount !== null
-                            ? ` (+₹${verdict.price_forensics.overcharge_amount.toFixed(2)} extra)`
-                            : lang === "hi"
-                            ? " (सही दाम)"
-                            : " (Fair price)"}
-                        </dd>
-                      </div>
-                    )}
-                  </dl>
-                )}
-            </div>
+            <PriceForensicsCard lang={lang} priceForensics={verdict.price_forensics} />
           )}
         </div>
 
-        {/* Tata 1mg + NHS Hybrid Body & Organ Safety Card */}
-        <section
-          aria-label="How this medicine affects your body"
-          className="mt-4 space-y-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[var(--bd-navy)]">
-              <Activity className="h-4 w-4 text-[var(--bd-blue)]" aria-hidden="true" />
-              <span>
-                {lang === "hi"
-                  ? `शरीर पर असर — ${bodyEffect.groupTitleHi}`
-                  : `How this affects your body — ${bodyEffect.groupTitleEn}`}
-              </span>
-            </div>
-            <span className="inline-flex items-center gap-1.5 rounded bg-white px-2.5 py-1 text-xs font-medium text-[var(--bd-navy)] border border-[var(--border-hairline)]">
-              <Clock className="h-3.5 w-3.5 text-[var(--bd-blue)]" aria-hidden="true" />
-              {lang === "hi" ? bodyEffect.foodTimingHi : bodyEffect.foodTimingEn}
-            </span>
-          </div>
+        <BodySafetyCard lang={lang} bodyEffect={bodyEffect} reduceMotion={reduceMotion} />
 
-          <dl className="grid grid-cols-1 gap-2.5 text-xs leading-relaxed text-[var(--ink-secondary)] sm:grid-cols-2">
-            <div>
-              <dt className="font-semibold text-[var(--ink-primary)]">
-                {lang === "hi" ? "क्या काम करती है" : "What it helps"}
-              </dt>
-              <dd>{lang === "hi" ? bodyEffect.helpsWithHi : bodyEffect.helpsWithEn}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-[var(--ink-primary)]">
-                {lang === "hi" ? "आम असर और सावधानी" : "Body effects & care"}
-              </dt>
-              <dd>{lang === "hi" ? bodyEffect.bodyEffectsHi : bodyEffect.bodyEffectsEn}</dd>
-            </div>
-          </dl>
-
-          <div className="grid grid-cols-1 gap-2 border-t border-[var(--border-hairline)] pt-3 sm:grid-cols-2">
-            {safetyItems.map((item, idx) => (
-              <motion.div
-                key={item.topicEn}
-                initial={reduceMotion ? false : { opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.22, delay: idx * 0.04, ease: [0.23, 1, 0.32, 1] }}
-                className="rounded bg-white p-2.5 border border-[var(--border-hairline)]"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[var(--bd-navy)]">
-                    {lang === "hi" ? item.topicHi : item.topicEn}
-                  </span>
-                  <span className={cn("rounded border px-2 py-0.5 text-[11px] font-semibold", toneBadgeClass(item.tone))}>
-                    {lang === "hi" ? item.badgeHi : item.badgeEn}
-                  </span>
-                </div>
-                <p className="mt-1 text-xs leading-snug text-[var(--ink-secondary)]">
-                  {lang === "hi" ? item.noteHi : item.noteEn}
-                </p>
-              </motion.div>
-            ))}
-          </div>
-
-          <div className="rounded border border-[var(--status-flagged-border)] bg-[var(--status-flagged-bg)] px-3.5 py-2.5 text-xs">
-            <p className="font-semibold text-[var(--status-flagged)]">
-              {lang === "hi" ? "दवा रोककर तुरंत डॉक्टर को दिखाएँ अगर:" : "Stop & see a doctor right away if:"}
-            </p>
-            <p className="mt-0.5 text-[var(--ink-primary)]">
-              {lang === "hi" ? bodyEffect.urgentHelpHi : bodyEffect.urgentHelpEn}
-            </p>
-          </div>
-        </section>
-
-        {/* Official Lab Report Drawer */}
         {verdict.matched_alert && (
-          <div className="mt-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/50">
-            <button
-              type="button"
-              onClick={() => setProofOpen((v) => !v)}
-              aria-expanded={proofOpen}
-              className="flex min-h-11 w-full items-center justify-between rounded-lg px-3.5 py-2.5 text-left text-sm font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
-            >
-              <span>
-                {lang === "hi"
-                  ? `सरकारी लैब जाँच प्रमाण (${verdict.matched_alert.alert_id})`
-                  : `Official Govt Lab Report (${verdict.matched_alert.alert_id})`}
-              </span>
-              <ChevronDown
-                className={cn("h-4 w-4 text-[var(--ink-muted)] transition-transform", proofOpen && "rotate-180")}
-                aria-hidden="true"
-              />
-            </button>
-            <AnimatePresence initial={false}>
-              {proofOpen && (
-                <motion.div
-                  initial={reduceMotion ? false : { opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={reduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                  transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-                  className="overflow-hidden"
-                >
-                  <div className="space-y-1.5 border-t border-[var(--border-hairline)] px-3.5 py-3 text-xs leading-relaxed text-[var(--ink-secondary)]">
-                    <p>
-                      <strong className="text-[var(--ink-primary)]">Testing Lab:</strong>{" "}
-                      {verdict.matched_alert.lab_name}
-                    </p>
-                    <p>
-                      <strong className="text-[var(--ink-primary)]">Govt Safety List:</strong>{" "}
-                      {verdict.matched_alert.cdsco_list_month}
-                    </p>
-                    <p>
-                      <strong className="text-[var(--ink-primary)]">Govt Order Ref:</strong>{" "}
-                      <span className="font-mono-code text-[var(--ink-primary)]">
-                        {verdict.matched_alert.gazette_ref}
-                      </span>
-                    </p>
-                    <p>
-                      <strong className="text-[var(--ink-primary)]">Lab Finding:</strong>{" "}
-                      {verdict.matched_alert.technical_reason}
-                    </p>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+          <LabProofDrawer
+            lang={lang}
+            alert={verdict.matched_alert}
+            open={proofOpen}
+            reduceMotion={reduceMotion}
+            onToggle={() => setProofOpen((v) => !v)}
+          />
         )}
 
         {/* Next Steps + Save / PDF / WhatsApp Share */}

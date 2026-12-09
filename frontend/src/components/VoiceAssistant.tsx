@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUpRight, Loader2, Mic, MicOff, Send, Sparkles, Volume2, VolumeX, X } from "lucide-react";
+import { Loader2, Mic, MicOff, Send, Volume2, VolumeX, X } from "lucide-react";
 import { VaidrikMark } from "@/components/BatchProofMark";
-import { sendVoiceAudio, sendVoiceTranscript } from "@/lib/api";
+import { VoiceReplyCard } from "@/components/VoiceReplyCard";
+import { useVoiceCapture } from "@/hooks/useVoiceCapture";
+import { sendVoiceTranscript } from "@/lib/api";
 import { speakBilingual, stopSpeech } from "@/lib/speech";
 import { cn } from "@/lib/utils";
 import type { Lang } from "@/lib/i18n";
@@ -15,32 +17,16 @@ interface VoiceAssistantProps {
   onVoiceResult: (result: VoiceAssistResponse) => void;
 }
 
-interface SpeechRecLike {
-  lang: string;
-  interimResults: boolean;
-  maxAlternatives: number;
-  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: ((ev: { error?: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
-
 const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
 export function VoiceAssistant({ lang, open, onOpenChange, onVoiceResult }: VoiceAssistantProps) {
   const [inputText, setInputText] = useState("");
-  const [listening, setListening] = useState(false);
-  const [recordingAudio, setRecordingAudio] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<VoiceAssistResponse | null>(null);
 
-  const recognitionRef = useRef<SpeechRecLike | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const launcherRef = useRef<HTMLButtonElement | null>(null);
   const wasOpenRef = useRef(false);
@@ -85,8 +71,6 @@ export function VoiceAssistant({ lang, open, onOpenChange, onVoiceResult }: Voic
   useEffect(() => {
     return () => {
       stopSpeaking();
-      recognitionRef.current?.stop();
-      streamRef.current?.getTracks().forEach((t) => t.stop());
     };
   }, [stopSpeaking]);
 
@@ -128,131 +112,30 @@ export function VoiceAssistant({ lang, open, onOpenChange, onVoiceResult }: Voic
     [handleCompletedResponse, lang, processing]
   );
 
-  const stopAudioRecording = useCallback(() => {
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-      mediaRecorderRef.current.stop();
-    }
-    setRecordingAudio(false);
-    setListening(false);
+  const focusInput = useCallback(() => {
+    inputRef.current?.focus();
   }, []);
 
-  const startMediaFallback = useCallback(async () => {
-    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      setStatusError(
-        lang === "hi"
-          ? "इस ब्राउज़र में लाइव माइक उपलब्ध नहीं है — नीचे टाइप करें या तुरंत उदाहरण चुनें।"
-          : "Live mic is unavailable in this browser — type a question or tap an example below."
-      );
-      inputRef.current?.focus();
-      return;
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-      const chunks: BlobPart[] = [];
-      const recorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = recorder;
-
-      recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunks.push(ev.data);
-      };
-      recorder.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-        if (chunks.length === 0) return;
-        const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
-        setProcessing(true);
-        try {
-          const res = await sendVoiceAudio(blob, lang);
-          handleCompletedResponse(res);
-        } catch (err) {
-          setStatusError(err instanceof Error ? err.message : "Audio check failed.");
-        } finally {
-          setProcessing(false);
-        }
-      };
-
-      recorder.start();
-      setRecordingAudio(true);
-      setListening(true);
+  const {
+    listening,
+    recordingAudio,
+    uploadingAudio,
+    captureError,
+    setCaptureError,
+    toggleListening,
+  } = useVoiceCapture({
+    lang,
+    onTranscript: submitTranscript,
+    onAudioResult: handleCompletedResponse,
+    onBeforeListen: () => {
+      stopSpeaking();
       setStatusError(null);
-    } catch {
-      setListening(false);
-      setRecordingAudio(false);
-      setStatusError(
-        lang === "hi"
-          ? "माइक की अनुमति नहीं मिली। आप नीचे दवा और बैच टाइप कर सकते हैं।"
-          : "Mic access was blocked. You can still type your medicine and batch below."
-      );
-      inputRef.current?.focus();
-    }
-  }, [handleCompletedResponse, lang]);
+    },
+    onFocusInput: focusInput,
+  });
 
-  const toggleListening = () => {
-    stopSpeaking();
-    setStatusError(null);
-
-    if (recordingAudio) {
-      stopAudioRecording();
-      return;
-    }
-
-    if (listening && recognitionRef.current) {
-      recognitionRef.current.stop();
-      setListening(false);
-      return;
-    }
-
-    const win = window as unknown as {
-      SpeechRecognition?: new () => SpeechRecLike;
-      webkitSpeechRecognition?: new () => SpeechRecLike;
-    };
-    const SpeechRecCtor = win.SpeechRecognition || win.webkitSpeechRecognition;
-
-    if (!SpeechRecCtor) {
-      void startMediaFallback();
-      return;
-    }
-
-    try {
-      const rec = new SpeechRecCtor();
-      rec.lang = lang === "hi" ? "hi-IN" : "en-IN";
-      rec.interimResults = false;
-      rec.maxAlternatives = 1;
-      recognitionRef.current = rec;
-
-      rec.onresult = (ev) => {
-        const spokenWords = ev.results?.[0]?.[0]?.transcript || "";
-        setListening(false);
-        if (spokenWords.trim()) {
-          void submitTranscript(spokenWords);
-        }
-      };
-
-      rec.onerror = (ev) => {
-        setListening(false);
-        if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
-          setStatusError(
-            lang === "hi"
-              ? "माइक की अनुमति बंद है — नीचे टाइप करें या उदाहरण दबाएँ।"
-              : "Mic permission is blocked — type your question or tap an example below."
-          );
-        } else {
-          void startMediaFallback();
-        }
-      };
-
-      rec.onend = () => {
-        setListening(false);
-      };
-
-      setListening(true);
-      rec.start();
-    } catch {
-      void startMediaFallback();
-    }
-  };
+  const busy = processing || uploadingAudio;
+  const activeError = statusError || captureError;
 
   const quickPrompts =
     lang === "hi"
@@ -335,7 +218,7 @@ export function VoiceAssistant({ lang, open, onOpenChange, onVoiceResult }: Voic
                 <button
                   type="button"
                   onClick={toggleListening}
-                  disabled={processing}
+                  disabled={busy}
                   aria-pressed={listening}
                   aria-label={
                     listening
@@ -351,7 +234,7 @@ export function VoiceAssistant({ lang, open, onOpenChange, onVoiceResult }: Voic
                     listening ? "bg-[#C93B17]" : "bg-[#044ED7] hover:bg-[#060A3D]"
                   )}
                 >
-                  {processing ? (
+                  {busy ? (
                     <Loader2 className="h-5 w-5 animate-spin" />
                   ) : listening ? (
                     <MicOff className="h-5 w-5" />
@@ -369,7 +252,7 @@ export function VoiceAssistant({ lang, open, onOpenChange, onVoiceResult }: Voic
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs font-bold text-[#060A3D]">
-                      {processing
+                      {busy
                         ? lang === "hi"
                           ? "वैद्रिक जाँच रहा है..."
                           : "Checking safety & price..."
@@ -414,7 +297,10 @@ export function VoiceAssistant({ lang, open, onOpenChange, onVoiceResult }: Voic
                   ref={inputRef}
                   type="text"
                   value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
+                  onChange={(e) => {
+                    setInputText(e.target.value);
+                    if (captureError) setCaptureError(null);
+                  }}
                   placeholder={
                     lang === "hi"
                       ? "जैसे: Atorva 20 बैच ZYD9941K 210 रुपये"
@@ -425,7 +311,7 @@ export function VoiceAssistant({ lang, open, onOpenChange, onVoiceResult }: Voic
                 />
                 <button
                   type="submit"
-                  disabled={processing || !inputText.trim()}
+                  disabled={busy || !inputText.trim()}
                   aria-label={lang === "hi" ? "भेजें" : "Ask Vaidrik"}
                   className="pressable inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-[#044ED7] text-white transition-colors hover:bg-[#060A3D] disabled:opacity-45 cursor-pointer"
                 >
@@ -443,7 +329,7 @@ export function VoiceAssistant({ lang, open, onOpenChange, onVoiceResult }: Voic
                     <button
                       key={prompt}
                       type="button"
-                      disabled={processing}
+                      disabled={busy}
                       onClick={() => void submitTranscript(prompt)}
                       className="pressable rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-left text-xs font-medium text-[var(--ink-primary)] transition-colors hover:border-[#044ED7] hover:bg-white cursor-pointer disabled:opacity-50"
                     >
@@ -453,83 +339,26 @@ export function VoiceAssistant({ lang, open, onOpenChange, onVoiceResult }: Voic
                 </div>
               </div>
 
-              {statusError && (
+              {activeError && (
                 <div
                   role="alert"
                   className="rounded-md border border-[var(--status-caution-border)] bg-[var(--status-caution-bg)] px-3 py-2 text-xs text-[var(--status-caution)]"
                 >
-                  {statusError}
+                  {activeError}
                 </div>
               )}
 
-              {/* Grounded reply card */}
-              <div aria-live="polite" aria-atomic="true">
-                <AnimatePresence mode="wait">
-                  {lastResult && (
-                    <motion.div
-                      key={`${lastResult.intent}-${lastResult.transcript}-${lastResult.action_label}`}
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.2, ease: EASE_OUT }}
-                      className="rounded-md border border-[#D4DCF4] bg-[#F4F7FF] p-3"
-                    >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 rounded bg-[#060A3D] px-2 py-0.5 text-[11px] font-bold text-white">
-                        <Sparkles className="h-3 w-3 text-[#FF6E00]" />
-                        {lastResult.action_label}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
-                          {lastResult.source === "gemini" ? "Gemini Voice" : "Smart Voice"}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => (speaking ? stopSpeaking() : speakText(lastResult.spoken_reply))}
-                          className="pressable inline-flex items-center gap-1 rounded border border-[#C6D2F0] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#060A3D] hover:bg-[#EDF2FF] cursor-pointer"
-                        >
-                          {speaking ? (
-                            <>
-                              <VolumeX className="h-3 w-3" />
-                              {lang === "hi" ? "रोकें" : "Stop"}
-                            </>
-                          ) : (
-                            <>
-                              <Volume2 className="h-3 w-3" />
-                              {lang === "hi" ? "सुनें" : "Speak"}
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-
-                    {lastResult.transcript && (
-                      <p className="mt-1.5 text-[11px] text-[var(--ink-muted)]">
-                        {lang === "hi" ? "आपने पूछा: " : "Heard: "}
-                        <span className="font-medium text-[var(--ink-secondary)]">“{lastResult.transcript}”</span>
-                      </p>
-                    )}
-
-                    <p className="mt-1 text-sm font-medium leading-relaxed text-[#060A3D]">
-                      {lastResult.spoken_reply}
-                    </p>
-
-                    {lastResult.verdict && (
-                      <a
-                        href="#workbench-verdict"
-                        onClick={() => {
-                          if (window.innerWidth < 640) onOpenChange(false);
-                        }}
-                        className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[#044ED7] hover:underline"
-                      >
-                        {lang === "hi" ? "नीचे पूरी रिपोर्ट देखें" : "View full report on page"}
-                        <ArrowUpRight className="h-3.5 w-3.5" />
-                      </a>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-              </div>
+              <VoiceReplyCard
+                lang={lang}
+                result={lastResult}
+                speaking={speaking}
+                ease={EASE_OUT}
+                onSpeak={speakText}
+                onStopSpeaking={stopSpeaking}
+                onMobileClose={() => {
+                  if (window.innerWidth < 640) onOpenChange(false);
+                }}
+              />
             </div>
           </motion.section>
         )}
