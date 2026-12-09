@@ -1,7 +1,7 @@
 {
   "name": "Vaidrik — Indian Medicine Safety & Price Verification",
   "short_name": "Vaidrik",
-  "description": "Verify Indian medicine strip batch numbers against CDSCO NSQ alerts and check pharmacy bills against NPPA statutory ceiling prices.",
+  "description": "Check Indian medicine strips for unsafe batches, body effects, and fair legal prices.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FFFFFF",

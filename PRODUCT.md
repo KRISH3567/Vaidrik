@@ -3,7 +3,7 @@
 ## 1. Mission & Real-World Problem
 Vaidrik is a mobile-first progressive web app (PWA) built for Indian families, caregivers, students, and everyday pharmacy buyers to verify two critical risks before taking or paying for medicine:
 1. **Batch Safety (CDSCO Monthly NSQ & Spurious Drug Alerts):** Detecting whether the exact embossed batch number on a strip, bottle, or vial matches published Central Drugs Standard Control Organisation Not-of-Standard-Quality (NSQ) or spurious alerts.
-2. **Statutory Ceiling Pricing (NPPA DPCO):** Detecting whether a pharmacy bill or strip MRP overcharges above the National Pharmaceutical Pricing Authority statutory ceiling (`Legal Max MRP = Ceiling Price × Units × (1 + GST)`).
+2. **Fair Medicine Pricing (NPPA Caps):** Checking whether a pharmacy bill or printed MRP goes above the government maximum legal price (`Govt Cap x Tablets + GST`).
 
 ## 2. Core User Flows
 1. **Camera / Upload Scan -> 2-Second Human Confirmation -> Deterministic Verification:**
@@ -16,7 +16,7 @@ Vaidrik is a mobile-first progressive web app (PWA) built for Indian families, c
    - Every lab failure (`Sterility`, `Dissolution`, `Assay`, `Particulate Matter`, `Spurious`) is pre-translated and database-cached in warm Grade 3–4 English (`$0` runtime LLM cost across all users), paired with Web Speech API audio narration and a collapsible **Official Lab & Gazette Proof** drawer.
    - Always clarifies that NSQ alerts are strictly **batch-specific** (other unaffected batches of the brand remain cleared unless listed) and carries an explicit regulatory-tool disclaimer (not medical advice).
 4. **My Medicine Cabinet + Retroactive Alert Simulation + Return/Grievance PDF:**
-   - Zero-login device-scoped SQLite watchlist saves home strips and automatically flags affected batches when new monthly CDSCO alerts are ingested (demo trigger included to simulate a fresh monthly alert drop).
+   - Device-saved SQLite watchlist stores home strips and automatically flags affected batches when new monthly CDSCO alerts arrive (demo trigger included to simulate a fresh monthly alert drop).
    - 1-click printable Return & Consumer Grievance PDF generated cleanly by FastAPI with evidence snapshot, batch/MRP breakdown, and legal ceiling calculation.
 5. **3 Instant Demo Presets:**
    - *Real Flagged NSQ Batch*, *Overcharged Pharmacy Bill*, and *Verified Safe Strip* directly accessible on load so evaluators can test the entire workflow in 5 seconds.
