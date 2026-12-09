@@ -113,6 +113,12 @@ export function App() {
     try {
       const res = await verifyMedicineBatch(payload);
       setVerdict(res);
+      window.setTimeout(() => {
+        document.getElementById("workbench-verdict")?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      }, 60);
     } catch (err: unknown) {
       setErrorBanner(err instanceof Error ? err.message : "Verification failed.");
     } finally {
@@ -490,19 +496,6 @@ export function App() {
                 <>
                   <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-12">
                     <div className="flex min-w-0 flex-col gap-6 lg:col-span-7">
-                      <div id="workbench-verdict" className={verdict ? "scroll-mt-24" : "hidden"}>
-                        <VerdictReport
-                          lang={lang}
-                          verdict={verdict}
-                          form={form}
-                          savingCabinet={savingCabinet}
-                          savedToCabinet={savedToCabinet}
-                          downloadingPdf={downloadingPdf}
-                          onSaveToCabinet={() => void handleSaveToCabinet()}
-                          onDownloadPdf={() => void handleDownloadPdf()}
-                        />
-                      </div>
-
                       <ScannerPanel
                         lang={lang}
                         demos={demos}
@@ -516,6 +509,19 @@ export function App() {
                         onImageSelected={handleImageSelected}
                         onRunVerify={() => void runVerification(form)}
                       />
+
+                      <div id="workbench-verdict" className={verdict ? "scroll-mt-24" : "hidden"}>
+                        <VerdictReport
+                          lang={lang}
+                          verdict={verdict}
+                          form={form}
+                          savingCabinet={savingCabinet}
+                          savedToCabinet={savedToCabinet}
+                          downloadingPdf={downloadingPdf}
+                          onSaveToCabinet={() => void handleSaveToCabinet()}
+                          onDownloadPdf={() => void handleDownloadPdf()}
+                        />
+                      </div>
                     </div>
 
                     <div className="min-w-0 space-y-6 lg:col-span-5">
